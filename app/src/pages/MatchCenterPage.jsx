@@ -138,126 +138,157 @@ export default function MatchCenterPage({
       </div>
 
       {/* Live Scoreboard Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#19150F] via-[#10141D] to-[#0B0E14] border gold-border gold-glow p-4 space-y-3">
+      <div className="relative overflow-hidden rounded-3xl glass-gold hero-shimmer p-4 space-y-3.5">
+        {/* Dual team color stadium ambient glow */}
+        <div
+          className="pointer-events-none absolute -top-14 -left-14 w-44 h-44 rounded-full blur-3xl opacity-25"
+          style={{ backgroundColor: activeInn?.batting_team?.color || match.team_a?.color || '#F5B82E' }}
+        />
+        <div
+          className="pointer-events-none absolute -bottom-14 -right-14 w-44 h-44 rounded-full blur-3xl opacity-20"
+          style={{ backgroundColor: activeInn?.bowling_team?.color || match.team_b?.color || '#E12D39' }}
+        />
+
         {/* Instant Ball Event Flash Overlay */}
         {showBallFlash && (
           <div
             key={lastBallEvent.timestamp}
-            className={`animate-ball-pop flex items-center justify-between px-3 py-1.5 rounded-xl border text-xs font-black tracking-wide ${
+            className={`relative animate-ball-pop flex items-center justify-between px-3.5 py-2 rounded-2xl border text-xs font-black tracking-wide shadow-lg ${
               lastBallEvent.is_wicket
-                ? 'bg-[#E12D39]/25 border-[#FF6B74] text-[#FFB3B8]'
+                ? 'bg-[#E12D39]/30 border-[#FF6B74] text-[#FFD0D4]'
                 : lastBallEvent.runs_off_bat === 6
-                ? 'bg-[#10B981]/25 border-[#34D399] text-[#A7F3D0]'
+                ? 'bg-[#10B981]/30 border-[#34D399] text-[#CCFBF1]'
                 : lastBallEvent.runs_off_bat === 4
-                ? 'bg-[#F5B82E]/25 border-[#FFD66B] text-[#FFE8A3]'
-                : 'bg-sky-500/15 border-sky-400/50 text-sky-200'
+                ? 'bg-[#F5B82E]/30 border-[#FFD66B] text-[#FFF3C4]'
+                : 'bg-sky-500/20 border-sky-400/60 text-sky-100'
             }`}
           >
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 shrink-0">
               <Sparkles className="w-3.5 h-3.5" /> BALL {lastBallEvent.over_display}: {lastBallEvent.label}
             </span>
-            <span className="truncate ml-2 font-semibold opacity-90">{lastBallEvent.commentary}</span>
+            <span className="truncate ml-2 font-semibold opacity-95">{lastBallEvent.commentary}</span>
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="relative flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {isLive ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E12D39]/20 border border-[#E12D39]/70 text-[#FF6B74] text-[10px] font-black tracking-widest">
-                <Radio className="w-3 h-3 animate-pulse" /> LIVE
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E12D39]/25 border border-[#FF4757]/70 text-[#FF8A94] text-[10px] font-black tracking-[0.14em] shadow-[0_0_16px_rgba(225,45,57,0.35)]">
+                <span className="live-dot" /> LIVE
               </span>
             ) : isBreak ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-bold uppercase">
+              <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold uppercase tracking-wider">
                 Innings Break
               </span>
             ) : isCompleted ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/50 text-emerald-300 text-[10px] font-bold uppercase">
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/18 border border-emerald-400/50 text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
                 Final Result
               </span>
             ) : (
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold uppercase">
+              <span className="px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[10px] font-extrabold uppercase tracking-wider">
                 Upcoming
               </span>
             )}
-            <span className="text-xs text-slate-400 truncate">{match.title || `${match.overs_limit} Overs Match`}</span>
+            <span className="text-xs font-semibold text-slate-300 truncate">{match.title || `${match.overs_limit} Overs Match`}</span>
           </div>
-          <span className="text-[11px] text-slate-500 shrink-0">{match.overs_limit} overs</span>
+          <span className="px-2 py-0.5 rounded-lg bg-white/[0.05] border border-white/[0.08] text-[10px] font-bold text-slate-300 shrink-0">
+            {match.overs_limit} OV
+          </span>
         </div>
 
         {/* Score Readout */}
         {activeInn ? (
-          <div className="flex items-center justify-between gap-3">
+          <div className="relative flex items-center justify-between gap-3 py-1">
             <div className="flex items-center gap-3 min-w-0">
-              <TeamBadge team={activeInn.batting_team} size="lg" />
+              <TeamBadge team={activeInn.batting_team} size="xl" />
               <div className="min-w-0">
-                <div className="font-display text-lg font-bold text-slate-200 truncate">
+                <div className="font-display text-xl font-black text-white truncate">
                   {activeInn.batting_team?.name}
                 </div>
-                <div className="text-xs text-slate-400">
-                  vs {activeInn.bowling_team?.short_name}
+                <div className="text-xs text-slate-300/90 mt-0.5">
+                  vs <strong className="text-slate-100">{activeInn.bowling_team?.short_name}</strong>
                   {match.toss_winner && (
-                    <span> • Toss: {match.toss_winner.short_name} ({match.toss_decision})</span>
+                    <span className="text-slate-400"> • Toss: {match.toss_winner.short_name} ({match.toss_decision})</span>
                   )}
                 </div>
               </div>
             </div>
-            <div className="text-right shrink-0">
-              <div className="font-display text-4xl font-black text-[#FFD66B] leading-none">
+            <div className="text-right shrink-0 tabular-nums">
+              <div className="font-display text-5xl font-black gold-text leading-none drop-shadow-[0_4px_12px_rgba(245,184,46,0.28)]">
                 {activeInn.runs}/{activeInn.wickets}
               </div>
-              <div className="text-xs text-slate-300 font-semibold mt-1">
-                {activeInn.overs} / {match.overs_limit}.0 ov
+              <div className="text-xs text-slate-200 font-bold mt-1">
+                {activeInn.overs} <span className="text-slate-400 font-medium">/ {match.overs_limit}.0 ov</span>
               </div>
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-around py-3">
-            <div className="text-center space-y-1">
-              <TeamBadge team={match.team_a} size="lg" />
-              <div className="text-xs font-bold text-white">{match.team_a?.short_name}</div>
+          <div className="relative flex items-center justify-around py-4">
+            <div className="text-center space-y-1.5">
+              <TeamBadge team={match.team_a} size="xl" />
+              <div className="font-display text-base font-extrabold text-white">{match.team_a?.short_name}</div>
             </div>
-            <div className="font-display text-2xl font-black text-[#F5B82E]">VS</div>
-            <div className="text-center space-y-1">
-              <TeamBadge team={match.team_b} size="lg" />
-              <div className="text-xs font-bold text-white">{match.team_b?.short_name}</div>
+            <div className="w-11 h-11 rounded-full bg-[#F5B82E]/15 border border-[#F5B82E]/45 flex items-center justify-center font-display text-xl font-black gold-text">
+              VS
+            </div>
+            <div className="text-center space-y-1.5">
+              <TeamBadge team={match.team_b} size="xl" />
+              <div className="font-display text-base font-extrabold text-white">{match.team_b?.short_name}</div>
             </div>
           </div>
         )}
 
         {/* Rates / Target / Result Strip */}
         {activeInn && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80 text-xs">
-            <div className="flex items-center gap-3 text-slate-300">
-              <span>CRR: <strong className="text-white">{activeInn.run_rate}</strong></span>
+          <div className="relative flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08] text-xs tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 text-slate-300">
+              <span className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.07]">
+                CRR <strong className="text-white ml-0.5">{activeInn.run_rate}</strong>
+              </span>
               {activeInn.target && (
-                <span>Target: <strong className="text-[#FFD66B]">{activeInn.target}</strong></span>
+                <span className="px-2 py-0.5 rounded-md bg-[#F5B82E]/15 border border-[#F5B82E]/35 text-[#FFE494]">
+                  Target <strong className="ml-0.5">{activeInn.target}</strong>
+                </span>
               )}
               {isLive && activeInn.target && activeInn.runs_needed > 0 && (
-                <span>RRR: <strong className="text-emerald-400">{activeInn.required_run_rate}</strong></span>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
+                  RRR <strong className="ml-0.5">{activeInn.required_run_rate}</strong>
+                </span>
               )}
-              <span>Pship: <strong className="text-white">{activeInn.partnership?.runs}({activeInn.partnership?.balls})</strong></span>
+              <span className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.07]">
+                Pship <strong className="text-white ml-0.5">{activeInn.partnership?.runs}({activeInn.partnership?.balls})</strong>
+              </span>
             </div>
             {match.innings?.length === 2 && (
-              <span className="text-slate-400">
+              <span className="text-[11px] font-semibold text-slate-300">
                 1st: {match.innings[0].batting_team?.short_name} {match.innings[0].runs}/{match.innings[0].wickets}
               </span>
             )}
           </div>
         )}
 
+        {/* Chase Equation + Visual Progress Bar */}
         {isLive && activeInn?.target && activeInn.runs_needed > 0 && (
-          <div className="rounded-xl bg-[#F5B82E]/12 border border-[#F5B82E]/35 px-3 py-2 text-xs text-center font-bold text-[#FFD66B]">
-            {activeInn.batting_team?.name} need {activeInn.runs_needed} run{activeInn.runs_needed === 1 ? '' : 's'} from {activeInn.balls_remaining} ball{activeInn.balls_remaining === 1 ? '' : 's'}
+          <div className="relative rounded-2xl bg-black/35 border border-[#F5B82E]/35 p-3 space-y-2">
+            <div className="text-xs text-center font-bold text-[#FFE494]">
+              {activeInn.batting_team?.name} need <span className="text-white">{activeInn.runs_needed}</span> run{activeInn.runs_needed === 1 ? '' : 's'} from <span className="text-white">{activeInn.balls_remaining}</span> ball{activeInn.balls_remaining === 1 ? '' : 's'}
+            </div>
+            <div className="h-2 rounded-full bg-slate-800/90 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#F5B82E] via-[#FFD66B] to-emerald-400 transition-all duration-500"
+                style={{ width: `${Math.min(100, Math.round((activeInn.runs / activeInn.target) * 100))}%` }}
+              />
+            </div>
           </div>
         )}
 
         {isCompleted && (
-          <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-3 py-2.5 text-center space-y-1">
-            <div className="text-sm font-bold text-emerald-300">{match.result_text}</div>
+          <div className="relative rounded-2xl bg-gradient-to-r from-emerald-500/18 via-emerald-500/10 to-emerald-500/18 border border-emerald-400/40 px-3.5 py-3 text-center space-y-1.5">
+            <div className="text-sm font-extrabold text-emerald-300">{match.result_text}</div>
             {match.man_of_match && (
-              <div className="inline-flex items-center gap-1.5 text-xs text-[#FFD66B] font-semibold">
-                <Award className="w-4 h-4" />
-                Man of the Match: <strong>{match.man_of_match.name}</strong> ({match.man_of_match.team_short})
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5B82E]/15 border border-[#F5B82E]/45 text-xs text-[#FFE494] font-semibold">
+                <Award className="w-4 h-4 text-[#FFD66B]" />
+                MoM: <strong className="text-white">{match.man_of_match.name}</strong> ({match.man_of_match.team_short})
                 {match.man_of_match.reason && <span className="text-slate-300">• {match.man_of_match.reason}</span>}
               </div>
             )}
@@ -266,21 +297,21 @@ export default function MatchCenterPage({
 
         {/* This Over Bubbles */}
         {isLive && activeInn && (
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
-            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 shrink-0">
-              This Over ({activeInn.current_over_number}):
+          <div className="relative flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
+            <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-300 shrink-0">
+              Over {activeInn.current_over_number}:
             </span>
             {activeInn.current_over_balls?.length > 0 ? (
               activeInn.current_over_balls.map((b) => <BallBubble key={b.id} ball={b} size="md" />)
             ) : (
-              <span className="text-xs text-slate-500 italic">Waiting for first ball...</span>
+              <span className="text-xs text-slate-400 italic">Waiting for first ball...</span>
             )}
           </div>
         )}
       </div>
 
       {/* Sub Tabs */}
-      <div className={`grid ${viewerOnly ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5 p-1 rounded-2xl bg-[#10141D] border border-slate-800/80`}>
+      <div className={`grid ${viewerOnly ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5 p-1.5 rounded-2xl glass-card`}>
         {[
           { id: 'live', label: 'Live' },
           { id: 'scorecard', label: 'Scorecard' },
@@ -296,10 +327,8 @@ export default function MatchCenterPage({
               }
               setTab(t.id);
             }}
-            className={`py-2 rounded-xl text-xs font-bold transition ${
-              tab === t.id
-                ? 'bg-[#F5B82E] text-[#140F00]'
-                : 'text-slate-300 hover:bg-slate-800/70'
+            className={`py-2.5 rounded-xl text-xs font-extrabold tracking-wide transition ${
+              tab === t.id ? 'btn-gold' : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
             }`}
           >
             {t.label}

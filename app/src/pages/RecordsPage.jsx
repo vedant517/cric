@@ -20,7 +20,7 @@ export default function RecordsPage({ analytics, onSelectPlayer, onSelectMatch }
   return (
     <div className="space-y-4">
       {/* Section Tabs */}
-      <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#10141D] border border-slate-800/80">
+      <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl glass-card">
         {[
           { id: 'standings', label: 'Points' },
           { id: 'teamwise', label: 'Team Stats' },
@@ -30,8 +30,8 @@ export default function RecordsPage({ analytics, onSelectPlayer, onSelectMatch }
           <button
             key={t.id}
             onClick={() => setSection(t.id)}
-            className={`py-2 rounded-xl text-xs font-bold transition ${
-              section === t.id ? 'bg-[#F5B82E] text-[#140F00]' : 'text-slate-300 hover:bg-slate-800/70'
+            className={`py-2 rounded-xl text-xs font-extrabold transition ${
+              section === t.id ? 'btn-gold' : 'text-slate-300 hover:bg-white/[0.05]'
             }`}
           >
             {t.label}
@@ -331,9 +331,9 @@ export default function RecordsPage({ analytics, onSelectPlayer, onSelectMatch }
 
 function SummaryCard({ label, value, color }) {
   return (
-    <div className="rounded-2xl bg-[#10141D] border border-slate-800/80 p-2.5 text-center">
-      <div className={`font-display text-lg font-extrabold ${color}`}>{value}</div>
-      <div className="text-[9px] uppercase tracking-wider text-slate-500">{label}</div>
+    <div className="glass-card rounded-2xl p-2.5 text-center">
+      <div className={`font-display text-xl font-black tabular-nums ${color}`}>{value}</div>
+      <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
     </div>
   );
 }

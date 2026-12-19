@@ -91,7 +91,7 @@ export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, 
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-display text-xl font-bold text-white">Team Registration</h2>
+          <h2 className="font-display text-2xl font-black gold-text">Team Registration</h2>
           <p className="text-xs text-slate-400">{teams.length} registered teams • Tap any player for full records</p>
         </div>
         {isScorer && (
@@ -100,7 +100,7 @@ export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, 
               setError('');
               setShowRegister(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-[#F5B82E] to-[#FFD66B] text-[#140F00] text-xs font-black shrink-0"
+            className="btn-gold inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-black shrink-0"
           >
             <Plus className="w-3.5 h-3.5" /> Register Team
           </button>
@@ -120,7 +120,7 @@ export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, 
             const st = standingsMap.get(team.id);
 
             return (
-              <div key={team.id} className="rounded-2xl bg-[#10141D] border border-slate-800/90 overflow-hidden">
+              <div key={team.id} className="glass-card rounded-3xl overflow-hidden transition hover:border-[#F5B82E]/30">
                 <button
                   onClick={() => setExpanded(isOpen ? null : team.id)}
                   className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-[#141A26] transition"

@@ -170,28 +170,31 @@ export default function App() {
   return (
     <div className={`min-h-screen stadium-bg ${viewerOnly ? 'pb-8' : 'pb-24'}`}>
       {/* Top Sticky Brand Header */}
-      <header className="sticky top-0 z-30 bg-[#07080B]/92 backdrop-blur-md border-b border-slate-800/80 pt-safe">
+      <header className="sticky top-0 z-30 bg-[#06070A]/80 backdrop-blur-xl border-b border-white/[0.07] pt-safe">
         <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
           <button
             onClick={() => {
               if (!lockedMatchId) setSelectedMatchId(null);
               setNav('matches');
             }}
-            className="flex items-center gap-2.5 min-w-0 text-left"
+            className="flex items-center gap-2.5 min-w-0 text-left group"
           >
-            <img
-              src="/logo.jpg"
-              alt="Legend Turf Tournament"
-              className="w-10 h-10 rounded-xl object-cover border gold-border shadow-md shrink-0"
-            />
+            <div className="relative shrink-0">
+              <div className="absolute -inset-0.5 rounded-xl bg-gradient-to-tr from-[#F5B82E]/70 to-[#E12D39]/40 blur-[2px] opacity-75 group-hover:opacity-100 transition" />
+              <img
+                src="/logo.jpg"
+                alt="Legend Turf Tournament"
+                className="relative w-10 h-10 rounded-xl object-cover border border-[#FFD66B]/60 shadow-lg"
+              />
+            </div>
             <div className="min-w-0">
-              <div className="font-display text-lg font-black leading-none tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-[#FFD66B] via-[#F5B82E] to-amber-200 truncate">
+              <div className="font-display text-xl font-black leading-none tracking-wide gold-text truncate">
                 LEGEND TURF
               </div>
-              <div className="text-[9px] uppercase tracking-[0.2em] text-slate-400 font-bold mt-0.5 flex items-center gap-1">
+              <div className="text-[9px] uppercase tracking-[0.22em] text-slate-400 font-bold mt-0.5 flex items-center gap-1">
                 {viewerOnly ? (
                   <>
-                    <Radio className="w-2.5 h-2.5 text-emerald-400" /> Live Viewer Scoreboard
+                    <Radio className="w-2.5 h-2.5 text-emerald-400" /> Live Viewer
                   </>
                 ) : (
                   'Live Cricket Score'
@@ -202,16 +205,16 @@ export default function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#10141D] border border-slate-800 text-[10px] font-bold text-slate-300"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-[10px] font-bold text-slate-200 tabular-nums"
               title="Live viewers connected"
             >
-              <Eye className="w-3 h-3 text-[#F5B82E]" /> {viewers}
+              <Eye className="w-3 h-3 text-[#FFD66B]" /> {viewers}
             </span>
             <span
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[10px] font-bold ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${
                 connected
-                  ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-300'
-                  : 'bg-red-500/12 border-red-500/40 text-red-300'
+                  ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.22)]'
+                  : 'bg-red-500/15 border-red-400/45 text-red-300'
               }`}
             >
               {connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -289,10 +292,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Bottom Mobile Navigation (HIDDEN COMPLETELY in Viewer-Only Mode) */}
+      {/* Floating Glass Pill Bottom Navigation (HIDDEN COMPLETELY in Viewer-Only Mode) */}
       {!viewerOnly && (
-        <nav className="fixed bottom-0 inset-x-0 z-30 bg-[#0A0D13]/95 backdrop-blur-lg border-t border-slate-800/90 pb-safe">
-          <div className="max-w-2xl mx-auto px-2 pt-1.5 grid grid-cols-4 gap-1">
+        <nav className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-safe px-3">
+          <div className="pointer-events-auto max-w-md mx-auto rounded-3xl bg-[#0D111A]/88 backdrop-blur-xl border border-white/[0.1] shadow-[0_14px_40px_-8px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)] px-2 py-1.5 grid grid-cols-4 gap-1">
             {[
               { id: 'matches', label: 'Matches', icon: Flame },
               { id: 'teams', label: 'Teams', icon: Users },
@@ -308,14 +311,14 @@ export default function App() {
                     setSelectedMatchId(null);
                     setNav(item.id);
                   }}
-                  className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                    active ? 'text-[#FFD66B]' : 'text-slate-400 hover:text-slate-200'
+                  className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all ${
+                    active
+                      ? 'text-[#FFE494] bg-gradient-to-b from-[#F5B82E]/22 to-[#F5B82E]/8 border border-[#F5B82E]/35 shadow-[0_0_16px_rgba(245,184,46,0.18)]'
+                      : 'text-slate-400 hover:text-slate-100 border border-transparent'
                   }`}
                 >
-                  <div className={`p-1 rounded-lg ${active ? 'bg-[#F5B82E]/15' : ''}`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-bold mt-0.5">{item.label}</span>
+                  <Icon className="w-4.5 h-4.5" />
+                  <span className="text-[10px] font-bold mt-0.5 tracking-wide">{item.label}</span>
                 </button>
               );
             })}
