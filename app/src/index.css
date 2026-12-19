@@ -1,23 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --color-gold-300: #FFE494;
-  --color-gold-400: #FFD66B;
-  --color-gold-500: #F5B82E;
-  --color-gold-600: #C88A0E;
-  --color-turf-950: #06070A;
-  --color-turf-900: #0C0F16;
-  --color-turf-850: #121722;
-  --color-turf-800: #19202F;
-  --color-crimson-500: #E12D39;
-  --color-emerald-500: #10B981;
+  --color-turf-950: #062820;
+  --color-turf-900: #0B3E31;
+  --color-turf-800: #0F5C48;
+  --color-turf-600: #059669;
+  --color-turf-500: #10B981;
+  --color-navy-900: #0B2545;
+  --color-royal-600: #2563EB;
+  --color-crimson-500: #E11D48;
 }
 
 @layer base {
   html,
   body {
-    background-color: #06070A;
-    color: #F1F5F9;
+    background-color: #F1F5F9;
+    color: #0F172A;
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
@@ -31,83 +29,67 @@
   }
 }
 
-/* Stadium Floodlight Atmosphere */
+/* Fresh Daylight Cricket Stadium Background */
 .stadium-bg {
-  background-color: #06070A;
+  background-color: #EFF4F8;
   background-image:
-    radial-gradient(ellipse 75% 42% at 50% -12%, rgba(245, 184, 46, 0.22) 0%, rgba(245, 184, 46, 0.06) 45%, transparent 72%),
-    radial-gradient(ellipse 45% 32% at 0% 18%, rgba(225, 45, 57, 0.12) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 32% at 100% 24%, rgba(16, 185, 129, 0.10) 0%, transparent 60%),
-    radial-gradient(ellipse 70% 40% at 50% 105%, rgba(245, 184, 46, 0.07) 0%, transparent 65%),
-    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
-  background-size: auto, auto, auto, auto, 44px 44px, 44px 44px;
+    radial-gradient(ellipse 80% 35% at 50% -6%, rgba(16, 185, 129, 0.14) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 28% at 100% 10%, rgba(37, 99, 235, 0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 28% at 0% 90%, rgba(5, 150, 105, 0.08) 0%, transparent 60%);
   background-attachment: fixed;
 }
 
 .font-display {
   font-family: "Barlow Condensed", "Bahnschrift", "Arial Narrow", -apple-system, BlinkMacSystemFont, sans-serif;
-  letter-spacing: 0.025em;
+  letter-spacing: 0.02em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Premium Broadcast Glass Cards */
-.glass-card {
-  background: linear-gradient(180deg, rgba(22, 27, 39, 0.88) 0%, rgba(13, 17, 25, 0.94) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.13);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 12px 32px -12px rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(12px);
+/* Crisp White Elevated Card */
+.surface-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 6px 24px -10px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
-.glass-gold {
-  background: linear-gradient(145deg, rgba(35, 27, 15, 0.92) 0%, rgba(16, 20, 29, 0.96) 52%, rgba(11, 14, 21, 0.98) 100%);
-  border: 1px solid rgba(245, 184, 46, 0.36);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 214, 107, 0.28),
-    0 0 36px -10px rgba(245, 184, 46, 0.26),
-    0 16px 38px -14px rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(14px);
+.surface-card-live {
+  background: #FFFFFF;
+  border: 1.5px solid #10B981;
+  box-shadow: 0 10px 30px -10px rgba(5, 150, 105, 0.22), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
-.gold-border {
-  border-color: rgba(245, 184, 46, 0.34);
+/* Rich Turf Emerald -> Royal Navy Hero Banner */
+.hero-turf {
+  background: linear-gradient(135deg, #064E3B 0%, #0B6B53 48%, #0C3B66 100%);
+  box-shadow: 0 14px 34px -12px rgba(6, 78, 59, 0.45);
 }
 
-.gold-glow {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 214, 107, 0.22),
-    0 0 30px -8px rgba(245, 184, 46, 0.26),
-    0 14px 32px -12px rgba(0, 0, 0, 0.75);
-}
-
-.gold-text {
-  background: linear-gradient(180deg, #FFF2B8 0%, #FFD66B 40%, #E09F18 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* Championship Gold CTA Button */
-.btn-gold {
-  background: linear-gradient(135deg, #FFE285 0%, #F5B82E 52%, #D49210 100%);
-  color: #161000;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 8px 22px -6px rgba(245, 184, 46, 0.55);
+/* Primary Action Button (Crisp Turf Emerald) */
+.btn-turf {
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 18px -6px rgba(5, 150, 105, 0.55);
   transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
 }
-.btn-gold:hover {
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 10px 26px -6px rgba(245, 184, 46, 0.7);
+.btn-turf:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 8px 22px -6px rgba(5, 150, 105, 0.65);
 }
-.btn-gold:active {
+.btn-turf:active {
+  transform: scale(0.97);
+}
+
+/* Secondary Royal Blue Button */
+.btn-royal {
+  background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.45);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.btn-royal:active {
   transform: scale(0.97);
 }
 
@@ -123,7 +105,7 @@
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background-color: #FF4757;
+  background-color: #F43F5E;
   animation: livePing 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 .live-dot::after {
@@ -132,8 +114,8 @@
   width: 8px;
   height: 8px;
   border-radius: 9999px;
-  background-color: #FF4757;
-  box-shadow: 0 0 8px #FF4757;
+  background-color: #E11D48;
+  box-shadow: 0 0 6px rgba(225, 29, 72, 0.7);
 }
 
 @keyframes livePing {
@@ -143,34 +125,14 @@
   }
 }
 
-/* Ball Pop Event Animation */
+/* Ball Event Pop */
 @keyframes ballPop {
-  0% { transform: scale(0.6) translateY(12px); opacity: 0; }
-  65% { transform: scale(1.05) translateY(-1px); opacity: 1; }
+  0% { transform: scale(0.65) translateY(10px); opacity: 0; }
+  65% { transform: scale(1.04) translateY(-1px); opacity: 1; }
   100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 .animate-ball-pop {
-  animation: ballPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-/* Subtle Crown Shimmer */
-@keyframes shimmer {
-  0% { transform: translateX(-120%); }
-  100% { transform: translateX(220%); }
-}
-.hero-shimmer {
-  position: relative;
-  overflow: hidden;
-}
-.hero-shimmer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 228, 148, 0.08) 50%, transparent 100%);
-  transform: skewX(-20deg) translateX(-120%);
-  animation: shimmer 6.5s ease-in-out infinite;
-  pointer-events: none;
+  animation: ballPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -181,15 +143,14 @@
   scrollbar-width: none;
 }
 
-/* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0A0D13;
+  background: #F1F5F9;
 }
 ::-webkit-scrollbar-thumb {
-  background: #273042;
+  background: #CBD5E1;
   border-radius: 9999px;
 }

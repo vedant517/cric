@@ -2,35 +2,35 @@ import React from 'react';
 
 export function getBallStyle(ball) {
   if (ball?.is_wicket) {
-    return 'bg-gradient-to-b from-[#FF5263] to-[#C81D2B] text-white border-[#FF8E99] shadow-[0_4px_14px_-2px_rgba(225,45,57,0.65),inset_0_1px_0_rgba(255,255,255,0.35)]';
+    return 'bg-gradient-to-b from-rose-500 to-rose-700 text-white border-rose-600 shadow-sm shadow-rose-500/30';
   }
   const label = String(ball?.label ?? ball ?? '');
   if (label === '6' || ball?.runs_off_bat === 6) {
-    return 'bg-gradient-to-b from-[#34E09F] to-[#059669] text-[#022116] border-[#6EE7B7] font-black shadow-[0_4px_14px_-2px_rgba(16,185,129,0.6),inset_0_1px_0_rgba(255,255,255,0.45)]';
+    return 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white border-emerald-600 font-black shadow-sm shadow-emerald-500/30';
   }
   if (label === '4' || ball?.runs_off_bat === 4) {
-    return 'bg-gradient-to-b from-[#FFE38A] to-[#DC9A12] text-[#1A1200] border-[#FFF0B8] font-black shadow-[0_4px_14px_-2px_rgba(245,184,46,0.55),inset_0_1px_0_rgba(255,255,255,0.55)]';
+    return 'bg-gradient-to-b from-blue-500 to-blue-700 text-white border-blue-600 font-black shadow-sm shadow-blue-500/30';
   }
   if (label.includes('Wd') || label.includes('Nb')) {
-    return 'bg-gradient-to-b from-sky-500/35 to-sky-700/25 text-sky-200 border-sky-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]';
+    return 'bg-violet-100 text-violet-800 border-violet-300';
   }
   if (label.includes('B') || label.includes('Lb')) {
-    return 'bg-gradient-to-b from-violet-500/35 to-violet-700/25 text-violet-200 border-violet-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]';
+    return 'bg-teal-100 text-teal-800 border-teal-300';
   }
   if (label === '0' || label === '•') {
-    return 'bg-gradient-to-b from-[#1E2534] to-[#131823] text-slate-400 border-slate-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]';
+    return 'bg-slate-100 text-slate-500 border-slate-200';
   }
-  return 'bg-gradient-to-b from-[#2A3347] to-[#1B2230] text-white border-slate-500/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]';
+  return 'bg-sky-50 text-sky-900 border-sky-200';
 }
 
 export default function BallBubble({ ball, size = 'md' }) {
   const label = String(ball?.label ?? ball ?? '');
   const dims =
     size === 'lg'
-      ? 'min-w-[42px] h-[42px] px-2 text-sm'
+      ? 'min-w-[40px] h-10 px-2 text-sm'
       : size === 'sm'
-      ? 'min-w-[27px] h-[27px] px-1 text-[10px]'
-      : 'min-w-[34px] h-[34px] px-1.5 text-xs';
+      ? 'min-w-[26px] h-[26px] px-1 text-[10px]'
+      : 'min-w-[33px] h-[33px] px-1.5 text-xs';
 
   return (
     <span

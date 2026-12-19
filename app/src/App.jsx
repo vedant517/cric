@@ -9,11 +9,6 @@ import RecordsPage from './pages/RecordsPage';
 import AdminPage from './pages/AdminPage';
 import PlayerModal from './components/PlayerModal';
 
-/**
- * Parse initial route:
- * - /live or /watch or ?mode=viewer  -> strict VIEWER-ONLY mode (scores & matches only)
- * - /live/<matchId> or /watch/<matchId> or ?mode=viewer&match=<id> -> LOCKED single-match viewer scoreboard
- */
 function parseViewerRoute() {
   if (typeof window === 'undefined') return { viewerOnly: false, lockedMatchId: null };
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -35,7 +30,7 @@ function parseViewerRoute() {
 export default function App() {
   const [{ viewerOnly, lockedMatchId }] = useState(() => parseViewerRoute());
 
-  const [nav, setNav] = useState('matches'); // 'matches' | 'teams' | 'records' | 'admin'
+  const [nav, setNav] = useState('matches');
   const [selectedMatchId, setSelectedMatchId] = useState(lockedMatchId);
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
 
@@ -48,7 +43,6 @@ export default function App() {
   const [lastBallEvent, setLastBallEvent] = useState(null);
   const [globalError, setGlobalError] = useState('');
 
-  // Scorer auth state (never enabled inside viewer-only mode)
   const [isScorer, setIsScorer] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -88,7 +82,6 @@ export default function App() {
     loadAll();
   }, [loadAll, viewerOnly]);
 
-  // Real-time WebSocket updates for ALL viewers
   useEffect(() => {
     const socket = getSocket();
 
@@ -169,32 +162,29 @@ export default function App() {
 
   return (
     <div className={`min-h-screen stadium-bg ${viewerOnly ? 'pb-8' : 'pb-24'}`}>
-      {/* Top Sticky Brand Header */}
-      <header className="sticky top-0 z-30 bg-[#06070A]/80 backdrop-blur-xl border-b border-white/[0.07] pt-safe">
+      {/* Crisp Emerald-Navy Broadcast Header */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xl border-b border-slate-200/90 shadow-sm pt-safe">
         <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
           <button
             onClick={() => {
               if (!lockedMatchId) setSelectedMatchId(null);
               setNav('matches');
             }}
-            className="flex items-center gap-2.5 min-w-0 text-left group"
+            className="flex items-center gap-2.5 min-w-0 text-left"
           >
-            <div className="relative shrink-0">
-              <div className="absolute -inset-0.5 rounded-xl bg-gradient-to-tr from-[#F5B82E]/70 to-[#E12D39]/40 blur-[2px] opacity-75 group-hover:opacity-100 transition" />
-              <img
-                src="/logo.jpg"
-                alt="Legend Turf Tournament"
-                className="relative w-10 h-10 rounded-xl object-cover border border-[#FFD66B]/60 shadow-lg"
-              />
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Legend Turf Tournament"
+              className="w-10 h-10 rounded-xl object-cover border border-emerald-200 shadow-sm shrink-0"
+            />
             <div className="min-w-0">
-              <div className="font-display text-xl font-black leading-none tracking-wide gold-text truncate">
-                LEGEND TURF
+              <div className="font-display text-xl font-black leading-none tracking-wide text-slate-900 truncate">
+                LEGEND <span className="text-emerald-600">TURF</span>
               </div>
-              <div className="text-[9px] uppercase tracking-[0.22em] text-slate-400 font-bold mt-0.5 flex items-center gap-1">
+              <div className="text-[9px] uppercase tracking-[0.2em] text-slate-500 font-bold mt-0.5 flex items-center gap-1">
                 {viewerOnly ? (
                   <>
-                    <Radio className="w-2.5 h-2.5 text-emerald-400" /> Live Viewer
+                    <Radio className="w-2.5 h-2.5 text-emerald-600" /> Live Viewer
                   </>
                 ) : (
                   'Live Cricket Score'
@@ -205,16 +195,16 @@ export default function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-[10px] font-bold text-slate-200 tabular-nums"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 tabular-nums"
               title="Live viewers connected"
             >
-              <Eye className="w-3 h-3 text-[#FFD66B]" /> {viewers}
+              <Eye className="w-3 h-3 text-emerald-600" /> {viewers}
             </span>
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${
                 connected
-                  ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.22)]'
-                  : 'bg-red-500/15 border-red-400/45 text-red-300'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
               }`}
             >
               {connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -227,7 +217,7 @@ export default function App() {
       {/* Main Content */}
       <main className="max-w-2xl mx-auto px-4 pt-4">
         {globalError && (
-          <div className="mb-4 p-3 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs flex items-center justify-between gap-2">
+          <div className="mb-4 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-2">
             <span>{globalError}</span>
             {!viewerOnly && (
               <button onClick={() => setNav('admin')} className="underline font-bold shrink-0">
@@ -239,8 +229,8 @@ export default function App() {
 
         {loading ? (
           <div className="py-20 text-center space-y-3">
-            <img src="/logo.jpg" alt="Loading" className="w-20 h-20 rounded-2xl mx-auto object-cover border gold-border animate-pulse" />
-            <div className="text-xs text-slate-400">Connecting to Legend Turf Live Server...</div>
+            <img src="/logo.jpg" alt="Loading" className="w-20 h-20 rounded-2xl mx-auto object-cover border-2 border-emerald-500/30 shadow-lg animate-pulse" />
+            <div className="text-xs font-medium text-slate-500">Connecting to Legend Turf Live Server...</div>
           </div>
         ) : effectiveMatchId ? (
           <MatchCenterPage
@@ -292,10 +282,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Glass Pill Bottom Navigation (HIDDEN COMPLETELY in Viewer-Only Mode) */}
+      {/* Crisp White Floating Pill Bottom Navigation (HIDDEN in Viewer-Only Mode) */}
       {!viewerOnly && (
         <nav className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-safe px-3">
-          <div className="pointer-events-auto max-w-md mx-auto rounded-3xl bg-[#0D111A]/88 backdrop-blur-xl border border-white/[0.1] shadow-[0_14px_40px_-8px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)] px-2 py-1.5 grid grid-cols-4 gap-1">
+          <div className="pointer-events-auto max-w-md mx-auto rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_12px_36px_-10px_rgba(15,23,42,0.22)] px-2 py-1.5 grid grid-cols-4 gap-1">
             {[
               { id: 'matches', label: 'Matches', icon: Flame },
               { id: 'teams', label: 'Teams', icon: Users },
@@ -311,14 +301,14 @@ export default function App() {
                     setSelectedMatchId(null);
                     setNav(item.id);
                   }}
-                  className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all ${
+                  className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all ${
                     active
-                      ? 'text-[#FFE494] bg-gradient-to-b from-[#F5B82E]/22 to-[#F5B82E]/8 border border-[#F5B82E]/35 shadow-[0_0_16px_rgba(245,184,46,0.18)]'
-                      : 'text-slate-400 hover:text-slate-100 border border-transparent'
+                      ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                      : 'text-slate-500 hover:text-slate-900 border border-transparent'
                   }`}
                 >
                   <Icon className="w-4.5 h-4.5" />
-                  <span className="text-[10px] font-bold mt-0.5 tracking-wide">{item.label}</span>
+                  <span className="text-[10px] font-bold mt-0.5">{item.label}</span>
                 </button>
               );
             })}
@@ -326,7 +316,6 @@ export default function App() {
         </nav>
       )}
 
-      {/* Player Career Profile Modal (disabled in viewer-only mode) */}
       {!viewerOnly && (
         <PlayerModal
           playerId={selectedPlayerId}
@@ -335,35 +324,34 @@ export default function App() {
         />
       )}
 
-      {/* Quick Scorer PIN Modal (disabled in viewer-only mode) */}
       {!viewerOnly && showPinModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onClick={() => setShowPinModal(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4" onClick={() => setShowPinModal(false)}>
           <form
             onSubmit={handleUnlockPin}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs rounded-3xl bg-[#0F131B] border gold-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-xs rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#FFD66B] font-display text-lg font-bold">
-                <Lock className="w-4 h-4" /> Scorer Login
+              <div className="flex items-center gap-2 text-slate-900 font-display text-xl font-black">
+                <Lock className="w-4 h-4 text-emerald-600" /> Scorer Login
               </div>
-              <button type="button" onClick={() => setShowPinModal(false)} className="text-slate-400">
+              <button type="button" onClick={() => setShowPinModal(false)} className="text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Enter your tournament Scorer PIN to manage teams, matches & live scoring.
             </p>
-            {pinError && <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{pinError}</div>}
+            {pinError && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{pinError}</div>}
             <input
               type="password"
               autoFocus
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
               placeholder="PIN"
-              className="w-full rounded-xl bg-[#151A25] border border-slate-700 px-3.5 py-2.5 text-center text-lg tracking-widest text-white focus:outline-none focus:border-[#F5B82E]"
+              className="w-full rounded-xl bg-slate-50 border border-slate-300 px-3.5 py-2.5 text-center text-lg tracking-widest text-slate-900 focus:outline-none focus:border-emerald-600"
             />
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-[#F5B82E] text-[#140F00] font-display font-black uppercase">
+            <button type="submit" className="btn-turf w-full py-2.5 rounded-xl font-display font-black uppercase tracking-wider">
               Unlock Scorer Mode
             </button>
           </form>

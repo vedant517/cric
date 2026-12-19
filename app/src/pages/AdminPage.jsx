@@ -95,59 +95,59 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
   return (
     <div className="space-y-4">
       {msg && (
-        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" /> {msg}
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2 font-medium">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" /> {msg}
         </div>
       )}
       {err && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs">{err}</div>
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">{err}</div>
       )}
 
       {/* Shareable Viewer-Only Link Card */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0F1B1D] to-[#10141D] border border-emerald-500/40 p-4 space-y-3">
+      <div className="surface-card rounded-3xl p-4 space-y-3 border-t-4 border-t-emerald-600">
         <div className="flex items-center gap-2">
-          <Link2 className="w-4 h-4 text-emerald-400" />
-          <h3 className="font-display text-base font-bold text-white">Public Viewer-Only Link (Scores Only)</h3>
+          <Link2 className="w-4 h-4 text-emerald-600" />
+          <h3 className="font-display text-lg font-bold text-slate-900">Public Viewer-Only Link (Scores Only)</h3>
         </div>
-        <p className="text-xs text-slate-300 leading-relaxed">
+        <p className="text-xs text-slate-600 leading-relaxed">
           Share this link on WhatsApp with players & spectators. They can <strong>only view live/upcoming/completed matches, scoreboard & scorecard</strong> — zero Teams edit, zero Scorer, zero Admin, and zero captain phone numbers!
         </p>
-        <div className="rounded-xl bg-[#090D12] border border-slate-700 px-3 py-2 text-xs text-emerald-300 font-mono break-all">
+        <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-emerald-800 font-mono break-all">
           {viewerUrl}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={copyViewerLink}
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 text-[#031F14] text-xs font-black"
+            className="btn-turf inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-extrabold"
           >
             {copiedViewer ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedViewer ? 'Copied!' : 'Copy Viewer Link'}
           </button>
           <a
             href="/live"
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold"
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-200"
           >
             <ExternalLink className="w-3.5 h-3.5" /> Preview /live
           </a>
         </div>
         <p className="text-[11px] text-slate-500">
-          Tip: Open any match and tap <strong>Viewer Link</strong> to share a locked single-match link (<code className="text-slate-300">/live/&lt;matchId&gt;</code>).
+          Tip: Open any match and tap <strong>Viewer Link</strong> to share a locked single-match link (<code>/live/&lt;matchId&gt;</code>).
         </p>
       </div>
 
       {/* Scorer Mode Card */}
-      <div className="rounded-2xl bg-[#10141D] border gold-border p-4 space-y-3">
+      <div className="surface-card rounded-3xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#F5B82E]" />
-            <h3 className="font-display text-lg font-bold text-white">Scorer / Organizer Login</h3>
+            <ShieldCheck className="w-5 h-5 text-blue-600" />
+            <h3 className="font-display text-lg font-bold text-slate-900">Scorer / Organizer Login</h3>
           </div>
           <span
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
               isScorer
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border border-slate-200'
             }`}
           >
             {isScorer ? 'Unlocked' : 'Locked'}
@@ -156,20 +156,20 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
 
         {isScorer ? (
           <div className="space-y-3">
-            <p className="text-xs text-slate-300">
+            <p className="text-xs text-slate-600">
               Authenticated via signed Bearer token. Every write endpoint (teams, players, matches, balls, undo, MoM) is strictly protected on the backend server.
             </p>
             <button
               onClick={lock}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800 hover:bg-slate-200"
             >
               <Lock className="w-3.5 h-3.5" /> Log Out & Lock
             </button>
           </div>
         ) : (
           <form onSubmit={unlock} className="space-y-2.5">
-            <p className="text-xs text-slate-400">
-              All team registration, match creation, and ball scoring endpoints require login (protected against brute-force attempts). Change <code className="text-[#FFD66B]">SCORER_PIN</code> in Render Environment variables before going live.
+            <p className="text-xs text-slate-500">
+              All team registration, match creation, and ball scoring endpoints require login (rate-limited against brute-force attempts). Change <code className="text-emerald-700">SCORER_PIN</code> in Render Environment variables before going live.
             </p>
             <div className="flex gap-2">
               <input
@@ -177,12 +177,12 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder="Enter Scorer PIN"
-                className="flex-1 rounded-xl bg-[#151A25] border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#F5B82E]"
+                className="flex-1 rounded-xl bg-slate-50 border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
               />
               <button
                 type="submit"
                 disabled={busy || !pinInput}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F5B82E] text-[#140F00] text-xs font-black disabled:opacity-40"
+                className="btn-royal inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold disabled:opacity-40"
               >
                 <Unlock className="w-3.5 h-3.5" /> Unlock
               </button>
@@ -192,51 +192,50 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
       </div>
 
       {/* Backend Server URL */}
-      <form onSubmit={saveServer} className="rounded-2xl bg-[#10141D] border border-slate-800 p-4 space-y-3">
+      <form onSubmit={saveServer} className="surface-card rounded-3xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Server className="w-4 h-4 text-sky-400" />
-            <h3 className="font-display text-base font-bold text-white">Live Server Connection</h3>
+            <Server className="w-4 h-4 text-blue-600" />
+            <h3 className="font-display text-base font-bold text-slate-900">Live Server Connection</h3>
           </div>
-          <span className={`text-[10px] font-bold uppercase ${connected ? 'text-emerald-400' : 'text-red-400'}`}>
+          <span className={`text-[10px] font-bold uppercase ${connected ? 'text-emerald-600' : 'text-rose-600'}`}>
             {connected ? '● Connected' : '○ Offline'}
           </span>
         </div>
-        <p className="text-xs text-slate-400">
-          Default live backend: <code className="text-sky-300">https://cric-ibj5.onrender.com</code>. Override below only if using a custom server or local turf Wi-Fi IP (e.g. <code className="text-sky-300">http://192.168.1.10:4000</code>).
+        <p className="text-xs text-slate-500">
+          Default live backend: <code className="text-blue-700">https://cric-ibj5.onrender.com</code>. Override only if using a custom server or local turf Wi-Fi IP.
         </p>
         <div className="flex gap-2">
           <input
             value={serverInput}
             onChange={(e) => setServerInput(e.target.value)}
             placeholder="https://cric-ibj5.onrender.com"
-            className="flex-1 rounded-xl bg-[#151A25] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400"
+            className="flex-1 rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
           />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 text-xs font-black">
+          <button type="submit" className="btn-royal px-4 py-2 rounded-xl text-xs font-extrabold">
             Save
           </button>
         </div>
       </form>
 
-      {/* Tournament Data Tools */}
       {isScorer && (
-        <div className="rounded-2xl bg-[#10141D] border border-slate-800 p-4 space-y-3">
+        <div className="surface-card rounded-3xl p-4 space-y-3">
           <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-amber-400" />
-            <h3 className="font-display text-base font-bold text-white">Tournament Data</h3>
+            <Database className="w-4 h-4 text-emerald-600" />
+            <h3 className="font-display text-base font-bold text-slate-900">Tournament Data</h3>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
               disabled={busy}
               onClick={handleSeed}
-              className="py-2.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold"
+              className="py-2.5 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100"
             >
               Load Sample Data
             </button>
             <button
               disabled={busy}
               onClick={handleClearAll}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-bold"
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-100"
             >
               <Trash2 className="w-3.5 h-3.5" /> Clear All Data
             </button>
@@ -244,13 +243,12 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
         </div>
       )}
 
-      {/* APK Quick Note */}
-      <div className="rounded-2xl bg-[#10141D] border border-slate-800 p-4 space-y-1.5">
-        <div className="flex items-center gap-2 text-[#FFD66B] text-xs font-bold">
+      <div className="surface-card rounded-3xl p-4 space-y-1.5">
+        <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold">
           <Smartphone className="w-4 h-4" /> Legend Turf Android APK
         </div>
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          All live ball updates broadcast instantaneously via WebSockets (Socket.IO). Share the <code className="text-slate-200">/live</code> link with spectators so only authorized organizers score matches.
+        <p className="text-[11px] text-slate-500 leading-relaxed">
+          All live ball updates broadcast instantaneously via WebSockets (Socket.IO). Share the <code>/live</code> link with spectators so only authorized organizers score matches.
         </p>
       </div>
     </div>

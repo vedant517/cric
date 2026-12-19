@@ -2,10 +2,10 @@
   "appId": "com.legendturf.cricscore",
   "appName": "Legend Turf",
   "webDir": "dist",
-  "backgroundColor": "#07080B",
+  "backgroundColor": "#064E3B",
   "android": {
     "allowMixedContent": true,
-    "backgroundColor": "#07080B"
+    "backgroundColor": "#064E3B"
   },
   "server": {
     "cleartext": true,
