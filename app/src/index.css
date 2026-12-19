@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --color-gold-400: #FFD66B;
+  --color-gold-500: #F5B82E;
+  --color-gold-600: #D99B16;
+  --color-turf-950: #07080B;
+  --color-turf-900: #0D1016;
+  --color-turf-850: #121620;
+  --color-turf-800: #1A202E;
+  --color-crimson-500: #E12D39;
+  --color-emerald-500: #10B981;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #07080B;
+    color: #F1F5F9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Safe area for notched Android phones */
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+  .pt-safe {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+}
+
+.stadium-bg {
+  background:
+    radial-gradient(circle at 50% -10%, rgba(245, 184, 46, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 95% 20%, rgba(225, 45, 57, 0.08) 0%, transparent 35%),
+    radial-gradient(circle at 5% 80%, rgba(16, 185, 129, 0.06) 0%, transparent 35%),
+    #07080B;
+}
+
+.gold-border {
+  border-color: rgba(245, 184, 46, 0.28);
+}
+
+.gold-glow {
+  box-shadow: 0 0 24px rgba(245, 184, 46, 0.14);
+}
+
+.font-display {
+  font-family: "Bahnschrift", "Barlow Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0.02em;
+}
+
+@keyframes ballPop {
+  0% { transform: scale(0.4) translateY(16px); opacity: 0; }
+  60% { transform: scale(1.08) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.animate-ball-pop {
+  animation: ballPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0D1016;
+}
+::-webkit-scrollbar-thumb {
+  background: #273042;
+  border-radius: 9999px;
+}

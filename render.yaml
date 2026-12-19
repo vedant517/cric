@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: legend-turf-cricscore
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix backend install && npm --prefix app install && npm --prefix app run build
+    startCommand: npm --prefix backend start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: SCORER_PIN
+        value: "1234"
+      - key: SEED_SAMPLE_DATA
+        value: "true"
+      - key: CORS_ORIGIN
+        value: "*"

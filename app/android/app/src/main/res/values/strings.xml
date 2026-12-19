@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Legend Turf</string>
+    <string name="title_activity_main">Legend Turf</string>
+    <string name="package_name">com.legendturf.cricscore</string>
+    <string name="custom_url_scheme">com.legendturf.cricscore</string>
+</resources>

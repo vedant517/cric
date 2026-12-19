@@ -1,0 +1,18 @@
+{
+  "name": "Legend Turf Tournament",
+  "short_name": "Legend Turf",
+  "description": "Live cricket scoring, team registration, scorecards & player stats",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080B",
+  "theme_color": "#07080B",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

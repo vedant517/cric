@@ -1,0 +1,21 @@
+{
+  "name": "legend-turf-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time cricket scoring API and Socket.IO server for Legend Turf Tournament",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "reset-db": "node src/reset-db.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
