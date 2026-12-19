@@ -778,6 +778,18 @@ if (fs.existsSync(distPath)) {
     if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) return next();
     res.sendFile(path.join(distPath, 'index.html'));
   });
+} else {
+  app.get('/', (req, res) => {
+    res.json({
+      ok: true,
+      app: 'Legend Turf Tournament API',
+      message: 'Backend is running! To serve the web scoreboard here, build the frontend (npm --prefix app run build) and redeploy.',
+      health: '/api/health',
+      matches: '/api/matches',
+      teams: '/api/teams',
+      analytics: '/api/analytics',
+    });
+  });
 }
 
 server.listen(PORT, '0.0.0.0', () => {
