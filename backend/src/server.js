@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import { Server } from 'socket.io';
-import { db, initSchema, getDbPath } from './db.js';
+import { connectDb, collections, cleanDoc, getActiveDbInfo } from './db.js';
 import {
   getFullMatch,
   getAllMatchesSummary,
@@ -27,11 +27,8 @@ const SEED_SAMPLE = String(process.env.SEED_SAMPLE_DATA ?? 'true').toLowerCase()
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
 const uid = () => crypto.randomUUID();
 
-initSchema();
-if (SEED_SAMPLE) {
-  const seeded = seedSampleDataIfEmpty();
-  if (seeded) console.log('Seeded Legend Turf Tournament sample data.');
-}
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
 
 const app = express();
 app.use(
@@ -50,7 +47,6 @@ const io = new Server(server, {
   },
 });
 
-// Track live viewers count for fun tournament feel
 let connectedViewers = 0;
 io.on('connection', (socket) => {
   connectedViewers += 1;
@@ -68,8 +64,12 @@ io.on('connection', (socket) => {
   });
 });
 
-function broadcastMatchUpdate(matchId, eventPayload = null) {
-  const match = getFullMatch(matchId);
+async function broadcastMatchUpdate(matchId, eventPayload = null) {
+  const [match, list, analytics] = await Promise.all([
+    getFullMatch(matchId),
+    getAllMatchesSummary(),
+    computeTournamentAnalytics(),
+  ]);
   if (match) {
     io.emit('match:update', match);
     io.to(`match:${matchId}`).emit('match:detail', match);
@@ -77,22 +77,36 @@ function broadcastMatchUpdate(matchId, eventPayload = null) {
   if (eventPayload) {
     io.emit('ball:new', eventPayload);
   }
-  io.emit('matches:list', getAllMatchesSummary());
-  io.emit('analytics:update', computeTournamentAnalytics());
+  io.emit('matches:list', list);
+  io.emit('analytics:update', analytics);
 }
 
-function broadcastAll() {
-  io.emit('matches:list', getAllMatchesSummary());
-  io.emit('analytics:update', computeTournamentAnalytics());
-  io.emit('teams:update', getTeamsWithPlayers());
+async function broadcastAll() {
+  const [list, analytics, teams] = await Promise.all([
+    getAllMatchesSummary(),
+    computeTournamentAnalytics(),
+    getTeamsWithPlayers(),
+  ]);
+  io.emit('matches:list', list);
+  io.emit('analytics:update', analytics);
+  io.emit('teams:update', teams);
 }
 
-function getTeamsWithPlayers() {
-  const teams = db.prepare('SELECT * FROM teams ORDER BY name ASC').all();
-  const players = db.prepare('SELECT * FROM players ORDER BY jersey_no IS NULL, jersey_no, name').all();
-  return teams.map((t) => ({
+async function getTeamsWithPlayers() {
+  const col = collections();
+  const [teamRows, playerRows] = await Promise.all([
+    col.teams.find({}).sort({ name: 1 }).toArray(),
+    col.players.find({}).toArray(),
+  ]);
+  const allPlayers = playerRows.map(cleanDoc).sort((a, b) => {
+    const aj = a.jersey_no ?? 9999;
+    const bj = b.jersey_no ?? 9999;
+    if (aj !== bj) return aj - bj;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+  return teamRows.map(cleanDoc).map((t) => ({
     ...t,
-    players: players.filter((p) => p.team_id === t.id),
+    players: allPlayers.filter((p) => p.team_id === t.id),
   }));
 }
 
@@ -106,12 +120,14 @@ function requireScorer(req, res, next) {
 
 // --- HEALTH & AUTH ---
 app.get('/api/health', (req, res) => {
+  const info = getActiveDbInfo();
   res.json({
     ok: true,
     app: 'Legend Turf Tournament API',
     time: new Date().toISOString(),
     viewers: connectedViewers,
-    db: path.basename(getDbPath()),
+    dbType: info.type,
+    db: info.dbName,
   });
 });
 
@@ -124,11 +140,11 @@ app.post('/api/auth/verify-pin', (req, res) => {
 });
 
 // --- TEAMS ---
-app.get('/api/teams', (req, res) => {
-  res.json(getTeamsWithPlayers());
-});
+app.get('/api/teams', asyncHandler(async (req, res) => {
+  res.json(await getTeamsWithPlayers());
+}));
 
-app.post('/api/teams', (req, res) => {
+app.post('/api/teams', asyncHandler(async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Team name is required' });
@@ -149,80 +165,105 @@ app.post('/api/teams', (req, res) => {
     const color = String(req.body?.color || '#F5B82E').trim();
     const now = new Date().toISOString();
     const id = uid();
+    const col = collections();
 
-    db.prepare(
-      `INSERT INTO teams (id, name, short_name, captain_name, contact, color, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, name, shortName, captainName, contact, color, now);
+    await col.teams.insertOne({
+      _id: id,
+      id,
+      name,
+      short_name: shortName,
+      captain_name: captainName,
+      contact,
+      color,
+      created_at: now,
+    });
 
-    // Optional initial squad players registered along with team
     const playersInput = Array.isArray(req.body?.players) ? req.body.players : [];
-    const insertPlayer = db.prepare(
-      `INSERT INTO players (id, team_id, name, role, jersey_no, batting_style, bowling_style, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    );
+    const playerDocs = [];
     for (const p of playersInput) {
       const pName = typeof p === 'string' ? p.trim() : String(p?.name || '').trim();
       if (!pName) continue;
-      insertPlayer.run(
-        uid(),
-        id,
-        pName,
-        p?.role || 'All-Rounder',
-        p?.jersey_no !== undefined && p?.jersey_no !== '' ? Number(p.jersey_no) : null,
-        p?.batting_style || 'RHB',
-        p?.bowling_style || 'RM',
-        now
-      );
+      const pid = uid();
+      playerDocs.push({
+        _id: pid,
+        id: pid,
+        team_id: id,
+        name: pName,
+        role: p?.role || 'All-Rounder',
+        jersey_no: p?.jersey_no !== undefined && p?.jersey_no !== '' ? Number(p.jersey_no) : null,
+        batting_style: p?.batting_style || 'RHB',
+        bowling_style: p?.bowling_style || 'RM',
+        created_at: now,
+      });
+    }
+    if (playerDocs.length > 0) {
+      await col.players.insertMany(playerDocs);
     }
 
-    const created = getTeamsWithPlayers().find((t) => t.id === id);
-    broadcastAll();
+    const teams = await getTeamsWithPlayers();
+    const created = teams.find((t) => t.id === id);
+    await broadcastAll();
     res.status(201).json(created);
   } catch (err) {
-    if (String(err.message).includes('UNIQUE')) {
+    if (err?.code === 11000) {
       return res.status(409).json({ error: 'A team with that name already exists.' });
     }
-    res.status(500).json({ error: err.message });
+    throw err;
   }
-});
+}));
 
-app.put('/api/teams/:id', requireScorer, (req, res) => {
-  const existing = db.prepare('SELECT * FROM teams WHERE id = ?').get(req.params.id);
+app.put('/api/teams/:id', requireScorer, asyncHandler(async (req, res) => {
+  const { teams } = collections();
+  const existing = await teams.findOne({ _id: req.params.id });
   if (!existing) return res.status(404).json({ error: 'Team not found' });
 
-  db.prepare(
-    `UPDATE teams SET name = ?, short_name = ?, captain_name = ?, contact = ?, color = ? WHERE id = ?`
-  ).run(
-    String(req.body?.name ?? existing.name).trim(),
-    String(req.body?.short_name ?? existing.short_name).trim().toUpperCase().slice(0, 4),
-    String(req.body?.captain_name ?? existing.captain_name).trim(),
-    String(req.body?.contact ?? existing.contact).trim(),
-    String(req.body?.color ?? existing.color).trim(),
-    req.params.id
+  await teams.updateOne(
+    { _id: req.params.id },
+    {
+      $set: {
+        name: String(req.body?.name ?? existing.name).trim(),
+        short_name: String(req.body?.short_name ?? existing.short_name).trim().toUpperCase().slice(0, 4),
+        captain_name: String(req.body?.captain_name ?? existing.captain_name).trim(),
+        contact: String(req.body?.contact ?? existing.contact).trim(),
+        color: String(req.body?.color ?? existing.color).trim(),
+      },
+    }
   );
-  broadcastAll();
-  res.json(getTeamsWithPlayers().find((t) => t.id === req.params.id));
-});
+  await broadcastAll();
+  const list = await getTeamsWithPlayers();
+  res.json(list.find((t) => t.id === req.params.id));
+}));
 
-app.delete('/api/teams/:id', requireScorer, (req, res) => {
-  db.prepare('DELETE FROM teams WHERE id = ?').run(req.params.id);
-  broadcastAll();
+app.delete('/api/teams/:id', requireScorer, asyncHandler(async (req, res) => {
+  const teamId = req.params.id;
+  const col = collections();
+  const relatedMatches = await col.matches
+    .find({ $or: [{ team_a_id: teamId }, { team_b_id: teamId }] })
+    .project({ _id: 1 })
+    .toArray();
+  const matchIds = relatedMatches.map((m) => m._id);
+
+  if (matchIds.length > 0) {
+    await col.balls.deleteMany({ match_id: { $in: matchIds } });
+    await col.innings.deleteMany({ match_id: { $in: matchIds } });
+    await col.matches.deleteMany({ _id: { $in: matchIds } });
+  }
+  await col.players.deleteMany({ team_id: teamId });
+  await col.teams.deleteOne({ _id: teamId });
+
+  await broadcastAll();
   res.json({ ok: true });
-});
+}));
 
 // --- PLAYERS ---
-app.post('/api/teams/:id/players', (req, res) => {
-  const team = db.prepare('SELECT * FROM teams WHERE id = ?').get(req.params.id);
+app.post('/api/teams/:id/players', asyncHandler(async (req, res) => {
+  const col = collections();
+  const team = await col.teams.findOne({ _id: req.params.id });
   if (!team) return res.status(404).json({ error: 'Team not found' });
 
   const now = new Date().toISOString();
   const list = Array.isArray(req.body?.players) ? req.body.players : [req.body];
   const created = [];
-  const stmt = db.prepare(
-    `INSERT INTO players (id, team_id, name, role, jersey_no, batting_style, bowling_style, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  );
 
   for (const item of list) {
     const name = typeof item === 'string' ? item.trim() : String(item?.name || '').trim();
@@ -232,28 +273,32 @@ app.post('/api/teams/:id/players', (req, res) => {
       item?.jersey_no !== undefined && item?.jersey_no !== '' && item?.jersey_no !== null
         ? Number(item.jersey_no)
         : null;
-    stmt.run(
-      pid,
-      team.id,
+    const doc = {
+      _id: pid,
+      id: pid,
+      team_id: team.id,
       name,
-      item?.role || 'All-Rounder',
-      Number.isFinite(jersey) ? jersey : null,
-      item?.batting_style || 'RHB',
-      item?.bowling_style || 'RM',
-      now
-    );
-    created.push(db.prepare('SELECT * FROM players WHERE id = ?').get(pid));
+      role: item?.role || 'All-Rounder',
+      jersey_no: Number.isFinite(jersey) ? jersey : null,
+      batting_style: item?.batting_style || 'RHB',
+      bowling_style: item?.bowling_style || 'RM',
+      created_at: now,
+    };
+    created.push(doc);
   }
 
   if (created.length === 0) {
     return res.status(400).json({ error: 'Player name is required' });
   }
-  broadcastAll();
-  res.status(201).json(Array.isArray(req.body?.players) ? created : created[0]);
-});
+  await col.players.insertMany(created);
+  await broadcastAll();
+  const cleanCreated = created.map(cleanDoc);
+  res.status(201).json(Array.isArray(req.body?.players) ? cleanCreated : cleanCreated[0]);
+}));
 
-app.put('/api/players/:id', requireScorer, (req, res) => {
-  const existing = db.prepare('SELECT * FROM players WHERE id = ?').get(req.params.id);
+app.put('/api/players/:id', requireScorer, asyncHandler(async (req, res) => {
+  const { players } = collections();
+  const existing = await players.findOne({ _id: req.params.id });
   if (!existing) return res.status(404).json({ error: 'Player not found' });
 
   const jersey =
@@ -261,37 +306,44 @@ app.put('/api/players/:id', requireScorer, (req, res) => {
       ? Number(req.body.jersey_no)
       : existing.jersey_no;
 
-  db.prepare(
-    `UPDATE players SET name = ?, role = ?, jersey_no = ?, batting_style = ?, bowling_style = ? WHERE id = ?`
-  ).run(
-    String(req.body?.name ?? existing.name).trim(),
-    String(req.body?.role ?? existing.role),
-    Number.isFinite(jersey) ? jersey : null,
-    String(req.body?.batting_style ?? existing.batting_style),
-    String(req.body?.bowling_style ?? existing.bowling_style),
-    req.params.id
+  await players.updateOne(
+    { _id: req.params.id },
+    {
+      $set: {
+        name: String(req.body?.name ?? existing.name).trim(),
+        role: String(req.body?.role ?? existing.role),
+        jersey_no: Number.isFinite(jersey) ? jersey : null,
+        batting_style: String(req.body?.batting_style ?? existing.batting_style),
+        bowling_style: String(req.body?.bowling_style ?? existing.bowling_style),
+      },
+    }
   );
-  broadcastAll();
-  res.json(db.prepare('SELECT * FROM players WHERE id = ?').get(req.params.id));
-});
+  await broadcastAll();
+  res.json(cleanDoc(await players.findOne({ _id: req.params.id })));
+}));
 
-app.delete('/api/players/:id', requireScorer, (req, res) => {
-  try {
-    db.prepare('DELETE FROM players WHERE id = ?').run(req.params.id);
-    broadcastAll();
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(400).json({ error: 'Cannot delete player who has already appeared in recorded balls.' });
+app.delete('/api/players/:id', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const pid = req.params.id;
+  const usedInBall = await col.balls.findOne({
+    $or: [{ striker_id: pid }, { non_striker_id: pid }, { bowler_id: pid }, { out_player_id: pid }],
+  });
+  if (usedInBall) {
+    return res.status(400).json({ error: 'Cannot delete player who has already appeared in recorded balls.' });
   }
-});
+  await col.players.deleteOne({ _id: pid });
+  await broadcastAll();
+  res.json({ ok: true });
+}));
 
-app.get('/api/players/:id/stats', (req, res) => {
-  const analytics = computeTournamentAnalytics();
+app.get('/api/players/:id/stats', asyncHandler(async (req, res) => {
+  const [analytics, allMatches] = await Promise.all([
+    computeTournamentAnalytics(),
+    getAllMatchesSummary(),
+  ]);
   const profile = analytics.all_players.find((p) => p.player_id === req.params.id);
   if (!profile) return res.status(404).json({ error: 'Player not found' });
 
-  // Match-by-match log
-  const allMatches = getAllMatchesSummary();
   const history = [];
   for (const m of allMatches) {
     const batRows = m.innings.flatMap((i) =>
@@ -314,21 +366,29 @@ app.get('/api/players/:id/stats', (req, res) => {
     }
   }
   res.json({ profile, history });
-});
+}));
 
 // --- MATCHES ---
-app.get('/api/matches', (req, res) => {
-  res.json(getAllMatchesSummary());
-});
+app.get('/api/matches', asyncHandler(async (req, res) => {
+  res.json(await getAllMatchesSummary());
+}));
 
-app.get('/api/matches/:id', (req, res) => {
-  const match = getFullMatch(req.params.id);
+app.get('/api/matches/:id', asyncHandler(async (req, res) => {
+  const match = await getFullMatch(req.params.id);
   if (!match) return res.status(404).json({ error: 'Match not found' });
   res.json(match);
-});
+}));
 
-app.post('/api/matches', requireScorer, (req, res) => {
-  const { team_a_id, team_b_id, overs_limit = 6, players_per_side = 8, title = '', venue = 'Legend Turf Ground', scheduled_at = null } = req.body || {};
+app.post('/api/matches', requireScorer, asyncHandler(async (req, res) => {
+  const {
+    team_a_id,
+    team_b_id,
+    overs_limit = 6,
+    players_per_side = 8,
+    title = '',
+    venue = 'Legend Turf Ground',
+    scheduled_at = null,
+  } = req.body || {};
   if (!team_a_id || !team_b_id || team_a_id === team_b_id) {
     return res.status(400).json({ error: 'Please select two different teams.' });
   }
@@ -337,25 +397,45 @@ app.post('/api/matches', requireScorer, (req, res) => {
   const now = new Date().toISOString();
   const id = uid();
 
-  db.prepare(
-    `INSERT INTO matches (
-      id, title, team_a_id, team_b_id, overs_limit, players_per_side,
-      venue, scheduled_at, status, current_innings, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', 1, ?, ?)`
-  ).run(id, String(title).trim(), team_a_id, team_b_id, overs, sideSize, String(venue).trim() || 'Legend Turf Ground', scheduled_at || now, now, now);
+  await collections().matches.insertOne({
+    _id: id,
+    id,
+    title: String(title).trim(),
+    team_a_id,
+    team_b_id,
+    overs_limit: overs,
+    players_per_side: sideSize,
+    venue: String(venue).trim() || 'Legend Turf Ground',
+    scheduled_at: scheduled_at || now,
+    status: 'upcoming',
+    toss_winner_id: null,
+    toss_decision: null,
+    current_innings: 1,
+    winner_team_id: null,
+    result_text: '',
+    man_of_match_id: null,
+    man_of_match_reason: '',
+    is_tie: 0,
+    created_at: now,
+    updated_at: now,
+  });
 
-  broadcastMatchUpdate(id);
-  res.status(201).json(getFullMatch(id));
-});
+  await broadcastMatchUpdate(id);
+  res.status(201).json(await getFullMatch(id));
+}));
 
-app.delete('/api/matches/:id', requireScorer, (req, res) => {
-  db.prepare('DELETE FROM matches WHERE id = ?').run(req.params.id);
-  broadcastAll();
+app.delete('/api/matches/:id', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  await col.balls.deleteMany({ match_id: req.params.id });
+  await col.innings.deleteMany({ match_id: req.params.id });
+  await col.matches.deleteOne({ _id: req.params.id });
+  await broadcastAll();
   res.json({ ok: true });
-});
+}));
 
-app.post('/api/matches/:id/start', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/start', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
 
   const { toss_winner_id, toss_decision, striker_id, non_striker_id, bowler_id } = req.body || {};
@@ -371,26 +451,47 @@ app.post('/api/matches/:id/start', requireScorer, (req, res) => {
   const bowlingTeamId = battingTeamId === match.team_a_id ? match.team_b_id : match.team_a_id;
   const now = new Date().toISOString();
 
-  db.prepare('DELETE FROM innings WHERE match_id = ?').run(match.id);
-  db.prepare('DELETE FROM balls WHERE match_id = ?').run(match.id);
-  db.prepare(
-    `INSERT INTO innings (id, match_id, innings_number, batting_team_id, bowling_team_id, target, striker_id, non_striker_id, current_bowler_id, is_completed)
-     VALUES (?, ?, 1, ?, ?, NULL, ?, ?, ?, 0)`
-  ).run(uid(), match.id, battingTeamId, bowlingTeamId, striker_id, non_striker_id, bowler_id);
+  await col.innings.deleteMany({ match_id: match.id });
+  await col.balls.deleteMany({ match_id: match.id });
+  const innId = uid();
+  await col.innings.insertOne({
+    _id: innId,
+    id: innId,
+    match_id: match.id,
+    innings_number: 1,
+    batting_team_id: battingTeamId,
+    bowling_team_id: bowlingTeamId,
+    target: null,
+    striker_id,
+    non_striker_id,
+    current_bowler_id: bowler_id,
+    is_completed: 0,
+  });
 
-  db.prepare(
-    `UPDATE matches
-     SET toss_winner_id = ?, toss_decision = ?, status = 'live', current_innings = 1,
-         winner_team_id = NULL, result_text = '', is_tie = 0, man_of_match_id = NULL, man_of_match_reason = '', updated_at = ?
-     WHERE id = ?`
-  ).run(toss_winner_id, toss_decision, now, match.id);
+  await col.matches.updateOne(
+    { _id: match.id },
+    {
+      $set: {
+        toss_winner_id,
+        toss_decision,
+        status: 'live',
+        current_innings: 1,
+        winner_team_id: null,
+        result_text: '',
+        is_tie: 0,
+        man_of_match_id: null,
+        man_of_match_reason: '',
+        updated_at: now,
+      },
+    }
+  );
 
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
-app.post('/api/matches/:id/start-innings2', requireScorer, (req, res) => {
-  const full = getFullMatch(req.params.id);
+app.post('/api/matches/:id/start-innings2', requireScorer, asyncHandler(async (req, res) => {
+  const full = await getFullMatch(req.params.id);
   if (!full) return res.status(404).json({ error: 'Match not found' });
   const inn1 = full.innings.find((i) => i.innings_number === 1);
   if (!inn1) return res.status(400).json({ error: 'First innings has not started.' });
@@ -402,31 +503,50 @@ app.post('/api/matches/:id/start-innings2', requireScorer, (req, res) => {
 
   const target = inn1.runs + 1;
   const now = new Date().toISOString();
+  const col = collections();
 
-  db.prepare('UPDATE innings SET is_completed = 1 WHERE match_id = ? AND innings_number = 1').run(full.id);
-  db.prepare('DELETE FROM innings WHERE match_id = ? AND innings_number = 2').run(full.id);
-  db.prepare(
-    `INSERT INTO innings (id, match_id, innings_number, batting_team_id, bowling_team_id, target, striker_id, non_striker_id, current_bowler_id, is_completed)
-     VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, 0)`
-  ).run(uid(), full.id, inn1.bowling_team.id, inn1.batting_team.id, target, striker_id, non_striker_id, bowler_id);
+  await col.innings.updateOne(
+    { match_id: full.id, innings_number: 1 },
+    { $set: { is_completed: 1 } }
+  );
+  await col.innings.deleteMany({ match_id: full.id, innings_number: 2 });
+  const inn2Id = uid();
+  await col.innings.insertOne({
+    _id: inn2Id,
+    id: inn2Id,
+    match_id: full.id,
+    innings_number: 2,
+    batting_team_id: inn1.bowling_team.id,
+    bowling_team_id: inn1.batting_team.id,
+    target,
+    striker_id,
+    non_striker_id,
+    current_bowler_id: bowler_id,
+    is_completed: 0,
+  });
 
-  db.prepare(`UPDATE matches SET status = 'live', current_innings = 2, updated_at = ? WHERE id = ?`).run(now, full.id);
+  await col.matches.updateOne(
+    { _id: full.id },
+    { $set: { status: 'live', current_innings: 2, updated_at: now } }
+  );
 
-  broadcastMatchUpdate(full.id);
-  res.json(getFullMatch(full.id));
-});
+  await broadcastMatchUpdate(full.id);
+  res.json(await getFullMatch(full.id));
+}));
 
 // --- LIVE BALL-BY-BALL SCORING ---
-app.post('/api/matches/:id/ball', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/ball', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
   if (match.status !== 'live') {
     return res.status(400).json({ error: `Cannot record ball when match status is "${match.status}".` });
   }
 
-  const innRow = db
-    .prepare('SELECT * FROM innings WHERE match_id = ? AND innings_number = ?')
-    .get(match.id, match.current_innings);
+  const innRow = await col.innings.findOne({
+    match_id: match.id,
+    innings_number: match.current_innings,
+  });
   if (!innRow || innRow.is_completed) {
     return res.status(400).json({ error: 'Current innings is already completed.' });
   }
@@ -445,9 +565,10 @@ app.post('/api/matches/:id/ball', requireScorer, (req, res) => {
     new_batter_id = null,
   } = req.body || {};
 
-  const existingBalls = db
-    .prepare('SELECT * FROM balls WHERE match_id = ? AND innings_number = ? ORDER BY seq ASC')
-    .all(match.id, match.current_innings);
+  const existingBalls = await col.balls
+    .find({ match_id: match.id, innings_number: match.current_innings })
+    .sort({ seq: 1 })
+    .toArray();
 
   const legalBefore = existingBalls.filter((b) => b.is_legal === 1).length;
   const maxLegalBalls = match.overs_limit * 6;
@@ -478,9 +599,11 @@ app.post('/api/matches/:id/ball', requireScorer, (req, res) => {
   const seq = existingBalls.length + 1;
 
   const actualOutId = is_wicket ? out_player_id || innRow.striker_id : null;
-  const playersMap = getPlayersMap();
+  const playersMap = await getPlayersMap();
+  const ballId = uid();
   const ballDraft = {
-    id: uid(),
+    _id: ballId,
+    id: ballId,
     match_id: match.id,
     innings_number: match.current_innings,
     seq,
@@ -502,38 +625,8 @@ app.post('/api/matches/:id/ball', requireScorer, (req, res) => {
   const commentary = generateCommentary(ballDraft, playersMap);
   const now = new Date().toISOString();
 
-  db.prepare(
-    `INSERT INTO balls (
-      id, match_id, innings_number, seq, over_no, ball_in_over,
-      striker_id, non_striker_id, bowler_id,
-      runs_off_bat, extra_type, extra_runs, total_runs, is_legal,
-      is_wicket, wicket_type, out_player_id, fielder_id, commentary, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    ballDraft.id,
-    ballDraft.match_id,
-    ballDraft.innings_number,
-    ballDraft.seq,
-    ballDraft.over_no,
-    ballDraft.ball_in_over,
-    ballDraft.striker_id,
-    ballDraft.non_striker_id,
-    ballDraft.bowler_id,
-    ballDraft.runs_off_bat,
-    ballDraft.extra_type,
-    ballDraft.extra_runs,
-    ballDraft.total_runs,
-    ballDraft.is_legal,
-    ballDraft.is_wicket,
-    ballDraft.wicket_type,
-    ballDraft.out_player_id,
-    ballDraft.fielder_id,
-    commentary,
-    now
-  );
+  await col.balls.insertOne({ ...ballDraft, commentary, created_at: now });
 
-  // Rotate strike logic:
-  // Normal/no-ball: rotate on odd batRuns; wide: rotate on even total wide runs (i.e., odd extra runs run); bye/leg-bye: rotate on odd extra runs.
   let nextStriker = innRow.striker_id;
   let nextNonStriker = innRow.non_striker_id;
 
@@ -547,31 +640,23 @@ app.post('/api/matches/:id/ball', requireScorer, (req, res) => {
     [nextStriker, nextNonStriker] = [nextNonStriker, nextStriker];
   }
 
-  // Handle wicket replacement
-  if (is_wicket && actualOutId) {
-    if (new_batter_id) {
-      if (nextStriker === actualOutId) nextStriker = new_batter_id;
-      else if (nextNonStriker === actualOutId) nextNonStriker = new_batter_id;
-    } else {
-      // Keep out player flagged so UI prompts for new batter immediately
-      if (nextStriker === actualOutId) nextStriker = actualOutId;
-    }
+  if (is_wicket && actualOutId && new_batter_id) {
+    if (nextStriker === actualOutId) nextStriker = new_batter_id;
+    else if (nextNonStriker === actualOutId) nextNonStriker = new_batter_id;
   }
 
-  // Over completion swaps ends
   const legalAfter = legalBefore + isLegal;
   if (isLegal && legalAfter % 6 === 0 && legalAfter < maxLegalBalls) {
     [nextStriker, nextNonStriker] = [nextNonStriker, nextStriker];
   }
 
-  db.prepare(
-    `UPDATE innings SET striker_id = ?, non_striker_id = ? WHERE match_id = ? AND innings_number = ?`
-  ).run(nextStriker, nextNonStriker, match.id, match.current_innings);
+  await col.innings.updateOne(
+    { _id: innRow._id },
+    { $set: { striker_id: nextStriker, non_striker_id: nextNonStriker } }
+  );
+  await col.matches.updateOne({ _id: match.id }, { $set: { updated_at: now } });
 
-  db.prepare('UPDATE matches SET updated_at = ? WHERE id = ?').run(now, match.id);
-
-  // Auto-evaluate innings break or match finish
-  evaluateMatchProgression(match.id);
+  await evaluateMatchProgression(match.id);
 
   const eventPayload = {
     match_id: match.id,
@@ -585,71 +670,87 @@ app.post('/api/matches/:id/ball', requireScorer, (req, res) => {
     timestamp: now,
   };
 
-  broadcastMatchUpdate(match.id, eventPayload);
-  res.status(201).json({ match: getFullMatch(match.id), ball: eventPayload });
-});
+  await broadcastMatchUpdate(match.id, eventPayload);
+  res.status(201).json({ match: await getFullMatch(match.id), ball: eventPayload });
+}));
 
 // --- UNDO LAST BALL ---
-app.post('/api/matches/:id/undo', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/undo', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
 
-  const lastBall = db
-    .prepare(
-      'SELECT * FROM balls WHERE match_id = ? AND innings_number = ? ORDER BY seq DESC LIMIT 1'
-    )
-    .get(match.id, match.current_innings);
+  const lastBall = await col.balls
+    .find({ match_id: match.id, innings_number: match.current_innings })
+    .sort({ seq: -1 })
+    .limit(1)
+    .next();
 
   if (!lastBall) {
     return res.status(400).json({ error: 'No balls recorded in the current innings to undo.' });
   }
 
-  db.prepare('DELETE FROM balls WHERE id = ?').run(lastBall.id);
-  db.prepare(
-    `UPDATE innings
-     SET striker_id = ?, non_striker_id = ?, current_bowler_id = ?, is_completed = 0
-     WHERE match_id = ? AND innings_number = ?`
-  ).run(lastBall.striker_id, lastBall.non_striker_id, lastBall.bowler_id, match.id, match.current_innings);
+  await col.balls.deleteOne({ _id: lastBall._id });
+  await col.innings.updateOne(
+    { match_id: match.id, innings_number: match.current_innings },
+    {
+      $set: {
+        striker_id: lastBall.striker_id,
+        non_striker_id: lastBall.non_striker_id,
+        current_bowler_id: lastBall.bowler_id,
+        is_completed: 0,
+      },
+    }
+  );
+  await col.matches.updateOne(
+    { _id: match.id },
+    {
+      $set: {
+        status: 'live',
+        winner_team_id: null,
+        result_text: '',
+        is_tie: 0,
+        updated_at: new Date().toISOString(),
+      },
+    }
+  );
 
-  db.prepare(
-    `UPDATE matches
-     SET status = 'live', winner_team_id = NULL, result_text = '', is_tie = 0, updated_at = ?
-     WHERE id = ?`
-  ).run(new Date().toISOString(), match.id);
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
-
-app.post('/api/matches/:id/swap-strike', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/swap-strike', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
-  const inn = db
-    .prepare('SELECT * FROM innings WHERE match_id = ? AND innings_number = ?')
-    .get(match.id, match.current_innings);
+  const inn = await col.innings.findOne({
+    match_id: match.id,
+    innings_number: match.current_innings,
+  });
   if (!inn) return res.status(400).json({ error: 'Innings not started.' });
 
-  db.prepare('UPDATE innings SET striker_id = ?, non_striker_id = ? WHERE id = ?').run(
-    inn.non_striker_id,
-    inn.striker_id,
-    inn.id
+  await col.innings.updateOne(
+    { _id: inn._id },
+    { $set: { striker_id: inn.non_striker_id, non_striker_id: inn.striker_id } }
   );
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
-app.post('/api/matches/:id/set-batter', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/set-batter', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
-  const inn = db
-    .prepare('SELECT * FROM innings WHERE match_id = ? AND innings_number = ?')
-    .get(match.id, match.current_innings);
+  const inn = await col.innings.findOne({
+    match_id: match.id,
+    innings_number: match.current_innings,
+  });
   if (!inn) return res.status(400).json({ error: 'Innings not started.' });
 
   const { player_id, slot = 'auto' } = req.body || {};
   if (!player_id) return res.status(400).json({ error: 'Player ID is required.' });
 
-  const full = getFullMatch(match.id);
+  const full = await getFullMatch(match.id);
   const curInn = full.innings.find((i) => i.innings_number === match.current_innings);
   const strikerOut = curInn?.batting_card.find((b) => b.player_id === inn.striker_id)?.is_out;
   const nonStrikerOut = curInn?.batting_card.find((b) => b.player_id === inn.non_striker_id)?.is_out;
@@ -660,52 +761,56 @@ app.post('/api/matches/:id/set-batter', requireScorer, (req, res) => {
   else if (slot === 'non_striker' || (slot === 'auto' && nonStrikerOut)) nextNonStriker = player_id;
   else nextStriker = player_id;
 
-  db.prepare('UPDATE innings SET striker_id = ?, non_striker_id = ? WHERE id = ?').run(
-    nextStriker,
-    nextNonStriker,
-    inn.id
+  await col.innings.updateOne(
+    { _id: inn._id },
+    { $set: { striker_id: nextStriker, non_striker_id: nextNonStriker } }
   );
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
-app.post('/api/matches/:id/set-bowler', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/set-bowler', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
   const { bowler_id } = req.body || {};
   if (!bowler_id) return res.status(400).json({ error: 'Bowler ID is required.' });
 
-  db.prepare(
-    'UPDATE innings SET current_bowler_id = ? WHERE match_id = ? AND innings_number = ?'
-  ).run(bowler_id, match.id, match.current_innings);
+  await col.innings.updateOne(
+    { match_id: match.id, innings_number: match.current_innings },
+    { $set: { current_bowler_id: bowler_id } }
+  );
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
-
-app.post('/api/matches/:id/end-innings', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/end-innings', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
   const now = new Date().toISOString();
 
-  db.prepare('UPDATE innings SET is_completed = 1 WHERE match_id = ? AND innings_number = ?').run(
-    match.id,
-    match.current_innings
+  await col.innings.updateOne(
+    { match_id: match.id, innings_number: match.current_innings },
+    { $set: { is_completed: 1 } }
   );
 
   if (match.current_innings === 1) {
-    db.prepare(`UPDATE matches SET status = 'innings_break', updated_at = ? WHERE id = ?`).run(now, match.id);
+    await col.matches.updateOne(
+      { _id: match.id },
+      { $set: { status: 'innings_break', updated_at: now } }
+    );
   } else {
-    const full = getFullMatch(match.id);
+    const full = await getFullMatch(match.id);
     const inn1 = full.innings.find((i) => i.innings_number === 1);
     const inn2 = full.innings.find((i) => i.innings_number === 2);
     if (inn1 && inn2) {
       if (inn2.runs > inn1.runs) {
-        finalizeMatchWithAutoMom(match.id, inn2.batting_team.id, `${inn2.batting_team.name} won`, 0, now);
+        await finalizeMatchWithAutoMom(match.id, inn2.batting_team.id, `${inn2.batting_team.name} won`, 0, now);
       } else if (inn2.runs === inn1.runs) {
-        finalizeMatchWithAutoMom(match.id, null, 'Match Tied!', 1, now);
+        await finalizeMatchWithAutoMom(match.id, null, 'Match Tied!', 1, now);
       } else {
-        finalizeMatchWithAutoMom(
+        await finalizeMatchWithAutoMom(
           match.id,
           inn1.batting_team.id,
           `${inn1.batting_team.name} won by ${inn1.runs - inn2.runs} runs`,
@@ -715,60 +820,80 @@ app.post('/api/matches/:id/end-innings', requireScorer, (req, res) => {
       }
     }
   }
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
-app.post('/api/matches/:id/end-match', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+app.post('/api/matches/:id/end-match', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
   const { winner_team_id = null, is_tie = false, result_text = 'Match Completed' } = req.body || {};
-  db.prepare('UPDATE innings SET is_completed = 1 WHERE match_id = ?').run(match.id);
-  finalizeMatchWithAutoMom(match.id, is_tie ? null : winner_team_id, result_text, is_tie ? 1 : 0, new Date().toISOString());
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
 
-app.post('/api/matches/:id/man-of-match', requireScorer, (req, res) => {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+  await col.innings.updateMany({ match_id: match.id }, { $set: { is_completed: 1 } });
+  await finalizeMatchWithAutoMom(
+    match.id,
+    is_tie ? null : winner_team_id,
+    result_text,
+    is_tie ? 1 : 0,
+    new Date().toISOString()
+  );
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
+
+app.post('/api/matches/:id/man-of-match', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  const match = await col.matches.findOne({ _id: req.params.id });
   if (!match) return res.status(404).json({ error: 'Match not found' });
   const { player_id, reason = '' } = req.body || {};
   if (!player_id) return res.status(400).json({ error: 'Player ID is required.' });
 
-  const player = db.prepare('SELECT * FROM players WHERE id = ?').get(player_id);
+  const player = await col.players.findOne({ _id: player_id });
   if (!player) return res.status(404).json({ error: 'Player not found.' });
 
-  const full = getFullMatch(match.id);
+  const full = await getFullMatch(match.id);
   const autoReason =
     reason || full.mom_suggestions?.find((s) => s.player_id === player_id)?.summary || 'Match-winning performance';
 
-  db.prepare('UPDATE matches SET man_of_match_id = ?, man_of_match_reason = ?, updated_at = ? WHERE id = ?').run(
-    player_id,
-    autoReason,
-    new Date().toISOString(),
-    match.id
+  await col.matches.updateOne(
+    { _id: match.id },
+    {
+      $set: {
+        man_of_match_id: player_id,
+        man_of_match_reason: autoReason,
+        updated_at: new Date().toISOString(),
+      },
+    }
   );
-  broadcastMatchUpdate(match.id);
-  res.json(getFullMatch(match.id));
-});
+  await broadcastMatchUpdate(match.id);
+  res.json(await getFullMatch(match.id));
+}));
 
 // --- ANALYTICS & RECORDS ---
-app.get('/api/analytics', (req, res) => {
-  res.json(computeTournamentAnalytics());
-});
+app.get('/api/analytics', asyncHandler(async (req, res) => {
+  res.json(await computeTournamentAnalytics());
+}));
 
 // --- ADMIN HELPERS ---
-app.post('/api/admin/clear-all', requireScorer, (req, res) => {
-  db.exec('DELETE FROM balls; DELETE FROM innings; DELETE FROM matches; DELETE FROM players; DELETE FROM teams;');
-  broadcastAll();
+app.post('/api/admin/clear-all', requireScorer, asyncHandler(async (req, res) => {
+  const col = collections();
+  await Promise.all([
+    col.balls.deleteMany({}),
+    col.innings.deleteMany({}),
+    col.matches.deleteMany({}),
+    col.players.deleteMany({}),
+    col.teams.deleteMany({}),
+  ]);
+  await broadcastAll();
   res.json({ ok: true });
-});
+}));
 
-app.post('/api/admin/seed-sample', requireScorer, (req, res) => {
-  const seeded = seedSampleDataIfEmpty();
-  broadcastAll();
+app.post('/api/admin/seed-sample', requireScorer, asyncHandler(async (req, res) => {
+  const seeded = await seedSampleDataIfEmpty();
+  await broadcastAll();
   res.json({ ok: true, seeded });
-});
+}));
 
 // --- SERVE BUILT WEB APP (if present) ---
 const distPath = path.resolve(__dirname, '..', '..', 'app', 'dist');
@@ -792,8 +917,28 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n🏆 Legend Turf Tournament API running on http://localhost:${PORT}`);
-  console.log(`🔑 Scorer PIN: ${SCORER_PIN}`);
-  console.log(`💾 SQLite DB: ${getDbPath()}\n`);
+// Express error handler
+app.use((err, req, res, _next) => {
+  console.error('API Error:', err);
+  res.status(500).json({ error: err.message || 'Internal server error' });
+});
+
+async function start() {
+  await connectDb();
+  const info = getActiveDbInfo();
+  if (SEED_SAMPLE) {
+    const seeded = await seedSampleDataIfEmpty();
+    if (seeded) console.log(`Seeded Legend Turf Tournament sample data into MongoDB (${info.dbName}).`);
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n🏆 Legend Turf Tournament API running on http://localhost:${PORT}`);
+    console.log(`🔑 Scorer PIN: ${SCORER_PIN}`);
+    console.log(`🍃 MongoDB: ${info.uri} (db: ${info.dbName})\n`);
+  });
+}
+
+start().catch((err) => {
+  console.error('❌ Failed to start server (check MongoDB connection):', err.message);
+  process.exit(1);
 });

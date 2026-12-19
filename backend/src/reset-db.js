@@ -1,13 +1,19 @@
 import 'dotenv/config';
-import fs from 'node:fs';
-import { getDbPath } from './db.js';
+import { connectDb, collections, closeDb, getActiveDbInfo } from './db.js';
 
-const dbPath = getDbPath();
-for (const suffix of ['', '-wal', '-shm']) {
-  const f = `${dbPath}${suffix}`;
-  if (fs.existsSync(f)) {
-    fs.unlinkSync(f);
-    console.log(`Deleted ${f}`);
-  }
-}
-console.log('Database reset complete. Restart the backend to recreate schema.');
+await connectDb();
+const info = getActiveDbInfo();
+const col = collections();
+
+const [b, i, m, p, t] = await Promise.all([
+  col.balls.deleteMany({}),
+  col.innings.deleteMany({}),
+  col.matches.deleteMany({}),
+  col.players.deleteMany({}),
+  col.teams.deleteMany({}),
+]);
+
+console.log(`Cleared MongoDB database "${info.dbName}" (${info.uri}):`);
+console.log(`  teams: ${t.deletedCount}, players: ${p.deletedCount}, matches: ${m.deletedCount}, innings: ${i.deletedCount}, balls: ${b.deletedCount}`);
+
+await closeDb();

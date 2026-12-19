@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import { collections, cleanDoc } from './db.js';
 
 export function formatOvers(legalBalls) {
   const ov = Math.floor(legalBalls / 6);
@@ -10,17 +10,25 @@ export function round2(n) {
   return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
 }
 
-export function getPlayersMap() {
-  const rows = db.prepare('SELECT * FROM players').all();
+export async function getPlayersMap() {
+  const { players } = collections();
+  const rows = await players.find({}).toArray();
   const map = new Map();
-  for (const r of rows) map.set(r.id, r);
+  for (const r of rows) {
+    const doc = cleanDoc(r);
+    map.set(doc.id, doc);
+  }
   return map;
 }
 
-export function getTeamsMap() {
-  const rows = db.prepare('SELECT * FROM teams').all();
+export async function getTeamsMap() {
+  const { teams } = collections();
+  const rows = await teams.find({}).toArray();
   const map = new Map();
-  for (const r of rows) map.set(r.id, r);
+  for (const r of rows) {
+    const doc = cleanDoc(r);
+    map.set(doc.id, doc);
+  }
   return map;
 }
 
@@ -50,22 +58,22 @@ function dismissalText(ball, playersMap) {
 
 export function buildBallLabel(ball) {
   if (ball.is_wicket) {
-    if (ball.extra_type === 'wide') return `W+Wd`;
-    if (ball.extra_type === 'no_ball') return `W+Nb`;
+    if (ball.extra_type === 'wide') return 'W+Wd';
+    if (ball.extra_type === 'no_ball') return 'W+Nb';
     return ball.runs_off_bat > 0 ? `W+${ball.runs_off_bat}` : 'W';
   }
   if (ball.extra_type === 'wide') {
     return ball.extra_runs > 1 ? `${ball.extra_runs}Wd` : 'Wd';
   }
   if (ball.extra_type === 'no_ball') {
-    return ball.runs_off_bat > 0 ? `Nb+${ball.runs_off_bat}` : ball.extra_runs > 1 ? `Nb+${ball.extra_runs - 1}` : 'Nb';
+    return ball.runs_off_bat > 0
+      ? `Nb+${ball.runs_off_bat}`
+      : ball.extra_runs > 1
+      ? `Nb+${ball.extra_runs - 1}`
+      : 'Nb';
   }
-  if (ball.extra_type === 'bye') {
-    return `${ball.extra_runs}B`;
-  }
-  if (ball.extra_type === 'leg_bye') {
-    return `${ball.extra_runs}Lb`;
-  }
+  if (ball.extra_type === 'bye') return `${ball.extra_runs}B`;
+  if (ball.extra_type === 'leg_bye') return `${ball.extra_runs}Lb`;
   return String(ball.runs_off_bat);
 }
 
@@ -98,18 +106,28 @@ export function generateCommentary(ball, playersMap) {
 }
 
 export function getMaxWicketsForMatch(match, battingPlayersCount) {
-  const effectiveSide = Math.min(match.players_per_side || 11, battingPlayersCount || match.players_per_side || 11);
+  const effectiveSide = Math.min(
+    match.players_per_side || 11,
+    battingPlayersCount || match.players_per_side || 11
+  );
   return Math.max(1, effectiveSide - 1);
 }
 
-export function computeInningsScorecard(match, inningsRow, balls, playersMap, teamsMap) {
+function sortPlayers(list) {
+  return [...list].sort((a, b) => {
+    const aj = a.jersey_no ?? 9999;
+    const bj = b.jersey_no ?? 9999;
+    if (aj !== bj) return aj - bj;
+    return (a.created_at || '').localeCompare(b.created_at || '');
+  });
+}
+
+export function computeInningsScorecard(match, inningsRow, balls, playersMap, teamsMap, allPlayersList) {
   if (!inningsRow) return null;
 
   const battingTeam = teamsMap.get(inningsRow.batting_team_id) || null;
   const bowlingTeam = teamsMap.get(inningsRow.bowling_team_id) || null;
-  const battingSquad = db
-    .prepare('SELECT * FROM players WHERE team_id = ? ORDER BY jersey_no IS NULL, jersey_no, created_at')
-    .all(inningsRow.batting_team_id);
+  const battingSquad = sortPlayers(allPlayersList.filter((p) => p.team_id === inningsRow.batting_team_id));
 
   let runs = 0;
   let wickets = 0;
@@ -171,12 +189,10 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
   let partnershipRuns = 0;
   let partnershipBalls = 0;
 
-  // Ensure current active batters/bowler appear even before first ball
   if (inningsRow.striker_id) ensureBatter(inningsRow.striker_id);
   if (inningsRow.non_striker_id) ensureBatter(inningsRow.non_striker_id);
   if (inningsRow.current_bowler_id) ensureBowler(inningsRow.current_bowler_id);
 
-  // Track over runs credited to bowler for maidens
   const overBowlerTracking = new Map();
 
   for (const ball of balls) {
@@ -191,7 +207,6 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
       partnershipBalls += 1;
     }
 
-    // Extras breakdown
     if (ball.extra_type === 'wide') {
       extras.wides += ball.extra_runs;
       extras.total += ball.extra_runs;
@@ -216,7 +231,6 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
       bowl.runs_conceded += ball.runs_off_bat;
     }
 
-    // Batter stats (wide doesn't count as a ball faced)
     if (bat) {
       if (ball.extra_type !== 'wide') bat.balls += 1;
       bat.runs += ball.runs_off_bat;
@@ -224,13 +238,11 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
       if (ball.runs_off_bat === 6) bat.sixes += 1;
     }
 
-    // Bowler legal balls & dots
     if (bowl && ball.is_legal) {
       bowl.legal_balls += 1;
       if (ball.total_runs === 0) bowl.dots += 1;
     }
 
-    // Track maiden over per over_no
     if (!overBowlerTracking.has(ball.over_no)) {
       overBowlerTracking.set(ball.over_no, { bowler_id: ball.bowler_id, legal: 0, bowlerRuns: 0 });
     }
@@ -240,7 +252,6 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
       ot.bowlerRuns += ball.total_runs;
     }
 
-    // Over-by-over display bubbles
     if (!oversMap.has(ball.over_no)) {
       oversMap.set(ball.over_no, {
         over_number: ball.over_no + 1,
@@ -257,7 +268,7 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
     ovObj.balls.push({
       id: ball.id,
       seq: ball.seq,
-      over_display: `${ball.over_no}.${ball.is_legal ? ball.ball_in_over : ball.ball_in_over}`,
+      over_display: `${ball.over_no}.${ball.ball_in_over}`,
       label: buildBallLabel(ball),
       runs: ball.total_runs,
       runs_off_bat: ball.runs_off_bat,
@@ -270,7 +281,6 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
       bowler_name: playersMap.get(ball.bowler_id)?.name || '',
     });
 
-    // Wickets
     if (ball.is_wicket) {
       wickets += 1;
       const outId = ball.out_player_id || ball.striker_id;
@@ -279,7 +289,6 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
         outBatter.is_out = true;
         outBatter.dismissal = dismissalText(ball, playersMap);
       }
-      // Credit bowler for non-run-out / non-retired wickets
       if (bowl && ball.wicket_type !== 'run_out' && ball.wicket_type !== 'retired_out') {
         bowl.wickets += 1;
       }
@@ -296,7 +305,6 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
     }
   }
 
-  // Finalize maidens
   for (const ot of overBowlerTracking.values()) {
     if (ot.legal === 6 && ot.bowlerRuns === 0) {
       const bowl = bowlingStats.get(ot.bowler_id);
@@ -379,7 +387,7 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
     legalBalls < maxLegalBalls &&
     legalBalls % 6 === 0 &&
     balls.length > 0 &&
-    balls[balls.length - 1].is_legal === 1 &&
+    Boolean(balls[balls.length - 1].is_legal) &&
     balls[balls.length - 1].bowler_id === inningsRow.current_bowler_id;
 
   return {
@@ -393,7 +401,7 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
     overs_limit: match.overs_limit,
     max_wickets: getMaxWicketsForMatch(match, battingSquad.length),
     run_rate: runRate,
-    target: inningsRow.target,
+    target: inningsRow.target ?? null,
     runs_needed: runsNeeded,
     balls_remaining: ballsRemaining,
     required_run_rate: requiredRunRate,
@@ -417,7 +425,7 @@ export function computeInningsScorecard(match, inningsRow, balls, playersMap, te
   };
 }
 
-export function computeMomSuggestions(matchState, playersMap) {
+export function computeMomSuggestions(matchState, playersMap, matchWicketBalls) {
   const impact = new Map();
   const ensure = (playerId, teamId) => {
     if (!impact.has(playerId)) {
@@ -449,7 +457,6 @@ export function computeMomSuggestions(matchState, playersMap) {
       rec.balls += b.balls;
       rec.fours += b.fours;
       rec.sixes += b.sixes;
-      // Impact points: 1pt/run, +1 per 4, +2 per 6, +8 for 30+, +16 for 50+, SR bonus
       rec.points += b.runs + b.fours * 1 + b.sixes * 2;
       if (b.runs >= 30) rec.points += 8;
       if (b.runs >= 50) rec.points += 12;
@@ -461,7 +468,6 @@ export function computeMomSuggestions(matchState, playersMap) {
       rec.wickets += bw.wickets;
       rec.runs_conceded += bw.runs_conceded;
       rec.overs = bw.overs;
-      // 25pt per wicket, +6 per maiden, +10 for 3-fer, economy bonus
       rec.points += bw.wickets * 25 + bw.maidens * 6;
       if (bw.wickets >= 3) rec.points += 10;
       if (bw.legal_balls >= 6 && bw.economy <= 6) rec.points += 8;
@@ -469,9 +475,7 @@ export function computeMomSuggestions(matchState, playersMap) {
     }
   }
 
-  // Fielding impact from balls
-  const matchBalls = db.prepare('SELECT * FROM balls WHERE match_id = ? AND is_wicket = 1').all(matchState.id);
-  for (const ball of matchBalls) {
+  for (const ball of matchWicketBalls) {
     if (ball.fielder_id) {
       const rec = ensure(ball.fielder_id, playersMap.get(ball.fielder_id)?.team_id);
       if (ball.wicket_type === 'caught' || ball.wicket_type === 'stumped') {
@@ -497,22 +501,15 @@ export function computeMomSuggestions(matchState, playersMap) {
     });
 }
 
-export function getFullMatch(matchId) {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchId);
-  if (!match) return null;
-
-  const teamsMap = getTeamsMap();
-  const playersMap = getPlayersMap();
-  const inningsRows = db
-    .prepare('SELECT * FROM innings WHERE match_id = ? ORDER BY innings_number ASC')
-    .all(matchId);
-
-  const innings = inningsRows.map((row) => {
-    const balls = db
-      .prepare('SELECT * FROM balls WHERE match_id = ? AND innings_number = ? ORDER BY seq ASC')
-      .all(matchId, row.innings_number);
-    return computeInningsScorecard(match, row, balls, playersMap, teamsMap);
-  });
+function buildMatchStateFromLoaded(match, inningsRows, matchBalls, teamsMap, playersMap, allPlayersList) {
+  const innings = inningsRows
+    .sort((a, b) => a.innings_number - b.innings_number)
+    .map((row) => {
+      const innBalls = matchBalls
+        .filter((b) => b.innings_number === row.innings_number)
+        .sort((a, b) => a.seq - b.seq);
+      return computeInningsScorecard(match, row, innBalls, playersMap, teamsMap, allPlayersList);
+    });
 
   const momPlayer = match.man_of_match_id ? playersMap.get(match.man_of_match_id) : null;
   const momTeam = momPlayer ? teamsMap.get(momPlayer.team_id) : null;
@@ -537,34 +534,100 @@ export function getFullMatch(matchId) {
     innings,
   };
 
-  state.mom_suggestions = computeMomSuggestions(state, playersMap);
+  const wicketBalls = matchBalls.filter((b) => b.is_wicket);
+  state.mom_suggestions = computeMomSuggestions(state, playersMap, wicketBalls);
   return state;
 }
 
-export function getAllMatchesSummary() {
-  const rows = db
-    .prepare(
-      `SELECT * FROM matches
-       ORDER BY CASE status
-         WHEN 'live' THEN 0
-         WHEN 'innings_break' THEN 1
-         WHEN 'upcoming' THEN 2
-         ELSE 3
-       END, updated_at DESC`
-    )
-    .all();
-  return rows.map((m) => getFullMatch(m.id));
+export async function getFullMatch(matchId) {
+  const col = collections();
+  const matchDoc = await col.matches.findOne({ _id: matchId });
+  if (!matchDoc) return null;
+
+  const [teamsRows, playersRows, inningsRows, ballsRows] = await Promise.all([
+    col.teams.find({}).toArray(),
+    col.players.find({}).toArray(),
+    col.innings.find({ match_id: matchId }).sort({ innings_number: 1 }).toArray(),
+    col.balls.find({ match_id: matchId }).sort({ innings_number: 1, seq: 1 }).toArray(),
+  ]);
+
+  const teamsMap = new Map(teamsRows.map((r) => {
+    const d = cleanDoc(r);
+    return [d.id, d];
+  }));
+  const allPlayersList = playersRows.map(cleanDoc);
+  const playersMap = new Map(allPlayersList.map((p) => [p.id, p]));
+
+  return buildMatchStateFromLoaded(
+    cleanDoc(matchDoc),
+    inningsRows.map(cleanDoc),
+    ballsRows.map(cleanDoc),
+    teamsMap,
+    playersMap,
+    allPlayersList
+  );
 }
 
-export function computeTournamentAnalytics() {
-  const teams = db.prepare('SELECT * FROM teams ORDER BY name ASC').all();
-  const players = db.prepare('SELECT * FROM players ORDER BY team_id, jersey_no IS NULL, jersey_no, name').all();
-  const matches = db.prepare('SELECT * FROM matches').all();
+const STATUS_ORDER = { live: 0, innings_break: 1, upcoming: 2, completed: 3 };
+
+export async function getAllMatchesSummary() {
+  const col = collections();
+  const [matchesRows, teamsRows, playersRows, inningsRows, ballsRows] = await Promise.all([
+    col.matches.find({}).toArray(),
+    col.teams.find({}).toArray(),
+    col.players.find({}).toArray(),
+    col.innings.find({}).toArray(),
+    col.balls.find({}).toArray(),
+  ]);
+
+  const teamsMap = new Map(teamsRows.map((r) => {
+    const d = cleanDoc(r);
+    return [d.id, d];
+  }));
+  const allPlayersList = playersRows.map(cleanDoc);
+  const playersMap = new Map(allPlayersList.map((p) => [p.id, p]));
+  const allInnings = inningsRows.map(cleanDoc);
+  const allBalls = ballsRows.map(cleanDoc);
+
+  return matchesRows
+    .map(cleanDoc)
+    .sort((a, b) => {
+      const sa = STATUS_ORDER[a.status] ?? 4;
+      const sb = STATUS_ORDER[b.status] ?? 4;
+      if (sa !== sb) return sa - sb;
+      return (b.updated_at || '').localeCompare(a.updated_at || '');
+    })
+    .map((m) =>
+      buildMatchStateFromLoaded(
+        m,
+        allInnings.filter((i) => i.match_id === m.id),
+        allBalls.filter((b) => b.match_id === m.id),
+        teamsMap,
+        playersMap,
+        allPlayersList
+      )
+    );
+}
+
+export async function computeTournamentAnalytics() {
+  const col = collections();
+  const [teamsRows, playersRows, matchesRows, inningsRows, ballsRows] = await Promise.all([
+    col.teams.find({}).sort({ name: 1 }).toArray(),
+    col.players.find({}).toArray(),
+    col.matches.find({}).toArray(),
+    col.innings.find({}).toArray(),
+    col.balls.find({}).toArray(),
+  ]);
+
+  const teams = teamsRows.map(cleanDoc);
+  const players = sortPlayers(playersRows.map(cleanDoc));
+  const matches = matchesRows.map(cleanDoc);
+  const allInnings = inningsRows.map(cleanDoc);
+  const allBalls = ballsRows.map(cleanDoc);
 
   const teamsMap = new Map(teams.map((t) => [t.id, t]));
   const playersMap = new Map(players.map((p) => [p.id, p]));
 
-  // Team standings
   const standingsMap = new Map();
   for (const t of teams) {
     standingsMap.set(t.id, {
@@ -589,7 +652,6 @@ export function computeTournamentAnalytics() {
     });
   }
 
-  // Player career stats
   const playerStatsMap = new Map();
   for (const p of players) {
     const team = teamsMap.get(p.team_id);
@@ -644,10 +706,10 @@ export function computeTournamentAnalytics() {
       playerStatsMap.get(m.man_of_match_id).mom_awards += 1;
     }
 
-    const full = getFullMatch(m.id);
-    if (!full) continue;
+    const matchInns = allInnings.filter((i) => i.match_id === m.id);
+    const matchBalls = allBalls.filter((b) => b.match_id === m.id);
+    const full = buildMatchStateFromLoaded(m, matchInns, matchBalls, teamsMap, playersMap, players);
 
-    // Count completed match for points table
     if (m.status === 'completed') {
       const sa = standingsMap.get(m.team_a_id);
       const sb = standingsMap.get(m.team_b_id);
@@ -680,7 +742,6 @@ export function computeTournamentAnalytics() {
         batTeam.total_runs += inn.runs;
         if (m.status === 'completed') {
           batTeam.runs_for += inn.runs;
-          // Standard cricket NRR rule: if all out, use full overs_limit * 6
           batTeam.balls_faced_for_nrr +=
             inn.wickets >= inn.max_wickets ? m.overs_limit * 6 : inn.legal_balls;
         }
@@ -694,7 +755,6 @@ export function computeTournamentAnalytics() {
         }
       }
 
-      // Batting career aggregation
       for (const b of inn.batting_card) {
         const ps = playerStatsMap.get(b.player_id);
         if (!ps) continue;
@@ -709,14 +769,16 @@ export function computeTournamentAnalytics() {
           if (b.runs === 0 && b.is_out) ps.ducks += 1;
           if (b.runs >= 50) ps.fifties += 1;
           else if (b.runs >= 30) ps.thirties += 1;
-          if (b.runs > ps.highest_score || (b.runs === ps.highest_score && !b.is_out && ps.highest_not_out === false)) {
+          if (
+            b.runs > ps.highest_score ||
+            (b.runs === ps.highest_score && !b.is_out && ps.highest_not_out === false)
+          ) {
             ps.highest_score = b.runs;
             ps.highest_not_out = !b.is_out;
           }
         }
       }
 
-      // Bowling career aggregation
       for (const bw of inn.bowling_card) {
         const ps = playerStatsMap.get(bw.player_id);
         if (!ps) continue;
@@ -740,8 +802,7 @@ export function computeTournamentAnalytics() {
       }
     }
 
-    // Fielding catches / run outs
-    const wicketBalls = db.prepare('SELECT * FROM balls WHERE match_id = ? AND is_wicket = 1').all(m.id);
+    const wicketBalls = matchBalls.filter((b) => b.is_wicket);
     for (const ball of wicketBalls) {
       if (ball.fielder_id && playerStatsMap.has(ball.fielder_id)) {
         const ps = playerStatsMap.get(ball.fielder_id);
@@ -752,7 +813,6 @@ export function computeTournamentAnalytics() {
     }
   }
 
-  // Finalize standings NRR
   const standings = Array.from(standingsMap.values())
     .map((s) => {
       const forRate = s.balls_faced_for_nrr > 0 ? s.runs_for / (s.balls_faced_for_nrr / 6) : 0;
@@ -762,7 +822,6 @@ export function computeTournamentAnalytics() {
     })
     .sort((a, b) => b.points - a.points || b.nrr - a.nrr || b.won - a.won || a.name.localeCompare(b.name));
 
-  // Finalize player stats
   const playerStats = Array.from(playerStatsMap.values()).map((ps) => {
     ps.matches = ps.match_ids.size;
     delete ps.match_ids;
@@ -787,7 +846,6 @@ export function computeTournamentAnalytics() {
     return ps;
   });
 
-  // Group team-wise records
   const teamWiseRecords = teams.map((t) => {
     const squadStats = playerStats
       .filter((p) => p.team_id === t.id)
@@ -850,28 +908,65 @@ export function computeTournamentAnalytics() {
   };
 }
 
-/**
- * Evaluate automatic innings completion and match result after a ball is recorded.
- */
-export function evaluateMatchProgression(matchId) {
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchId);
-  if (!match || match.status === 'completed') return;
+export async function finalizeMatchWithAutoMom(matchId, winnerId, resultText, isTie, now) {
+  const { matches } = collections();
+  await matches.updateOne(
+    { _id: matchId },
+    {
+      $set: {
+        status: 'completed',
+        winner_team_id: winnerId,
+        result_text: resultText,
+        is_tie: isTie ? 1 : 0,
+        updated_at: now,
+      },
+    }
+  );
 
-  const full = getFullMatch(matchId);
-  const inn = full.innings.find((i) => i.innings_number === match.current_innings);
+  const matchDoc = await matches.findOne({ _id: matchId });
+  if (matchDoc && !matchDoc.man_of_match_id) {
+    const full = await getFullMatch(matchId);
+    const top = full?.mom_suggestions?.[0];
+    if (top) {
+      await matches.updateOne(
+        { _id: matchId },
+        {
+          $set: {
+            man_of_match_id: top.player_id,
+            man_of_match_reason: top.summary,
+          },
+        }
+      );
+    }
+  }
+}
+
+export async function evaluateMatchProgression(matchId) {
+  const col = collections();
+  const matchDoc = await col.matches.findOne({ _id: matchId });
+  if (!matchDoc || matchDoc.status === 'completed') return;
+
+  const full = await getFullMatch(matchId);
+  const inn = full?.innings.find((i) => i.innings_number === matchDoc.current_innings);
   if (!inn) return;
 
-  const maxLegalBalls = match.overs_limit * 6;
+  const maxLegalBalls = matchDoc.overs_limit * 6;
   const now = new Date().toISOString();
 
-  if (match.current_innings === 1) {
+  if (matchDoc.current_innings === 1) {
     const allOut = inn.wickets >= inn.max_wickets;
     const oversDone = inn.legal_balls >= maxLegalBalls;
     if (allOut || oversDone) {
-      db.prepare('UPDATE innings SET is_completed = 1 WHERE match_id = ? AND innings_number = 1').run(matchId);
-      db.prepare('UPDATE matches SET status = ?, updated_at = ? WHERE id = ?').run('innings_break', now, matchId);
+      await col.innings.updateOne(
+        { match_id: matchId, innings_number: 1 },
+        { $set: { is_completed: 1 } }
+      );
+      await col.matches.updateOne(
+        { _id: matchId },
+        { $set: { status: 'innings_break', updated_at: now } }
+      );
     }
-  } else if (match.current_innings === 2) {
+  } else if (matchDoc.current_innings === 2) {
     const target = inn.target || 0;
     const chased = target > 0 && inn.runs >= target;
     const allOut = inn.wickets >= inn.max_wickets;
@@ -881,38 +976,25 @@ export function evaluateMatchProgression(matchId) {
       const wicketsLeft = Math.max(1, inn.max_wickets - inn.wickets);
       const winner = inn.batting_team;
       const resultText = `${winner.name} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}`;
-      db.prepare('UPDATE innings SET is_completed = 1 WHERE match_id = ? AND innings_number = 2').run(matchId);
-      finalizeMatchWithAutoMom(matchId, winner.id, resultText, 0, now);
+      await col.innings.updateOne(
+        { match_id: matchId, innings_number: 2 },
+        { $set: { is_completed: 1 } }
+      );
+      await finalizeMatchWithAutoMom(matchId, winner.id, resultText, 0, now);
     } else if (allOut || oversDone) {
       const inn1 = full.innings.find((i) => i.innings_number === 1);
-      db.prepare('UPDATE innings SET is_completed = 1 WHERE match_id = ? AND innings_number = 2').run(matchId);
+      await col.innings.updateOne(
+        { match_id: matchId, innings_number: 2 },
+        { $set: { is_completed: 1 } }
+      );
       if (inn.runs === inn1.runs) {
-        finalizeMatchWithAutoMom(matchId, null, 'Match Tied!', 1, now);
+        await finalizeMatchWithAutoMom(matchId, null, 'Match Tied!', 1, now);
       } else {
         const margin = inn1.runs - inn.runs;
         const winner = inn1.batting_team;
         const resultText = `${winner.name} won by ${margin} run${margin === 1 ? '' : 's'}`;
-        finalizeMatchWithAutoMom(matchId, winner.id, resultText, 0, now);
+        await finalizeMatchWithAutoMom(matchId, winner.id, resultText, 0, now);
       }
-    }
-  }
-}
-
-export function finalizeMatchWithAutoMom(matchId, winnerId, resultText, isTie, now) {
-  db.prepare(
-    `UPDATE matches
-     SET status = 'completed', winner_team_id = ?, result_text = ?, is_tie = ?, updated_at = ?
-     WHERE id = ?`
-  ).run(winnerId, resultText, isTie ? 1 : 0, now, matchId);
-
-  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchId);
-  if (!match.man_of_match_id) {
-    const full = getFullMatch(matchId);
-    const top = full.mom_suggestions?.[0];
-    if (top) {
-      db.prepare(
-        `UPDATE matches SET man_of_match_id = ?, man_of_match_reason = ? WHERE id = ?`
-      ).run(top.player_id, top.summary, matchId);
     }
   }
 }
