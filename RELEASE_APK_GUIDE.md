@@ -11,9 +11,9 @@ So that every player & spectator phone receives **instant ball-by-ball updates**
 ### Option A: One-Click Deploy on Render (Recommended — Free)
 1. Push `e:\cricscore` to a GitHub repository.
 2. Go to [https://render.com](https://render.com) → **New** → **Blueprint** → select your GitHub repo.
-3. Render automatically reads `render.yaml`, builds both backend + web scoreboard, and gives you a live HTTPS URL like:
+3. Render automatically reads `render.yaml`, builds both backend + web scoreboard, and your live HTTPS URL is:
    ```
-   https://legend-turf-cricscore.onrender.com
+   https://cric-ibj5.onrender.com
    ```
 4. Change `SCORER_PIN` in Render Environment Variables from `1234` to your private organizer PIN.
 
@@ -45,8 +45,8 @@ So that every player & spectator phone receives **instant ball-by-ball updates**
 1. Install **Android Studio** (includes Java JDK + Android SDK).
 2. Open PowerShell inside `e:\cricscore\app`:
    ```powershell
-   # Optional: bake your live backend URL directly into the APK
-   $env:VITE_API_URL="https://legend-turf-cricscore.onrender.com"
+   # Live backend URL (already set as default in app/.env.production & api.js)
+   $env:VITE_API_URL="https://cric-ibj5.onrender.com"
 
    npm install
    npm run build
@@ -104,7 +104,7 @@ Every time you push to `main`, GitHub Actions automatically outputs a signed **`
    - Upload `app-release.apk` to **GitHub Releases**, **Google Drive**, or **WhatsApp group**.
    - Players tap the APK → allow **"Install from unknown sources"** → open **Legend Turf**.
 2. **Instant PWA Install (Works on iPhone + Android too!):**
-   - Share your live HTTPS URL (e.g. `https://legend-turf-cricscore.onrender.com`).
+   - Share your live HTTPS URL (`https://cric-ibj5.onrender.com`).
    - On Android Chrome: tap **⋮ → Add to Home screen / Install app**.
    - On iPhone Safari: tap **Share → Add to Home Screen**.
 3. **Google Play Store (Optional Official Release):**

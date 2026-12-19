@@ -1,18 +1,19 @@
 const SERVER_URL_KEY = 'legend_turf_server_url';
 const SCORER_PIN_KEY = 'legend_turf_scorer_pin';
+export const DEFAULT_SERVER_URL = 'https://cric-ibj5.onrender.com';
 
 /**
  * Resolve backend base URL:
- * 1) User override saved in localStorage (essential for Android APK connecting to LAN or Render URL)
+ * 1) User override saved in localStorage (optional override for LAN Wi-Fi / custom server)
  * 2) Vite build-time env var VITE_API_URL
- * 3) Empty string (relative path — works automatically with Vite proxy or Express static hosting)
+ * 3) Default deployed Render backend URL (https://cric-ibj5.onrender.com)
  */
 export function getServerUrl() {
   const saved = localStorage.getItem(SERVER_URL_KEY);
   if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
   const envUrl = import.meta.env.VITE_API_URL;
   if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, '');
-  return '';
+  return DEFAULT_SERVER_URL;
 }
 
 export function setServerUrl(url) {

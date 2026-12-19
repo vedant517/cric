@@ -147,13 +147,13 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
           </span>
         </div>
         <p className="text-xs text-slate-400">
-          On the Android APK, enter your deployed backend URL (e.g. <code className="text-sky-300">https://legend-turf.onrender.com</code>) or local Wi-Fi IP (<code className="text-sky-300">http://192.168.1.10:4000</code>). Leave blank on web.
+          Default live backend: <code className="text-sky-300">https://cric-ibj5.onrender.com</code>. Override below only if using a custom server or local turf Wi-Fi IP (e.g. <code className="text-sky-300">http://192.168.1.10:4000</code>).
         </p>
         <div className="flex gap-2">
           <input
             value={serverInput}
             onChange={(e) => setServerInput(e.target.value)}
-            placeholder="https://your-server.onrender.com"
+            placeholder="https://cric-ibj5.onrender.com"
             className="flex-1 rounded-xl bg-[#151A25] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400"
           />
           <button

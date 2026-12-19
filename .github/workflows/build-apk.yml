@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: 'Live backend API URL (e.g. https://legend-turf.onrender.com)'
+        description: 'Live backend API URL (e.g. https://cric-ibj5.onrender.com)'
         required: false
-        default: ''
+        default: 'https://cric-ibj5.onrender.com'
   push:
     branches: [ main, master ]
 
@@ -35,7 +35,7 @@ jobs:
       - name: Build web bundle
         working-directory: app
         env:
-          VITE_API_URL: ${{ github.event.inputs.api_url || secrets.VITE_API_URL || '' }}
+          VITE_API_URL: ${{ github.event.inputs.api_url || secrets.VITE_API_URL || 'https://cric-ibj5.onrender.com' }}
         run: npm run build
 
       - name: Add Android platform (if not yet generated)
