@@ -8,11 +8,12 @@ import {
   Share2,
   Check,
   Sparkles,
+  Link2,
 } from 'lucide-react';
 import TeamBadge from '../components/TeamBadge';
 import BallBubble from '../components/BallBubble';
 import ScorerPad from '../components/ScorerPad';
-import { api } from '../lib/api';
+import { api, getPublicBaseUrl } from '../lib/api';
 
 export default function MatchCenterPage({
   matchId,
@@ -20,6 +21,8 @@ export default function MatchCenterPage({
   teams,
   lastBallEvent,
   isScorer,
+  viewerOnly = false,
+  lockSingleMatch = false,
   onBack,
   onSelectPlayer,
   onRequireScorer,
@@ -28,6 +31,7 @@ export default function MatchCenterPage({
   const [tab, setTab] = useState('live'); // 'live' | 'scorecard' | 'overs' | 'scorer'
   const [scorecardInn, setScorecardInn] = useState(1);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     setMatch(initialMatch);
@@ -63,6 +67,7 @@ export default function MatchCenterPage({
     }
     if (match.result_text) lines.push(match.result_text);
     if (match.man_of_match) lines.push(`Man of the Match: ${match.man_of_match.name}`);
+    lines.push(`Watch Live: ${getPublicBaseUrl()}/live/${match.id}`);
     const text = lines.join('\n');
     if (navigator.share) {
       navigator.share({ title: 'Legend Turf Live Score', text }).catch(() => {});
@@ -71,6 +76,13 @@ export default function MatchCenterPage({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     }
+  };
+
+  const copyViewerLink = () => {
+    const url = `${getPublicBaseUrl()}/live/${match.id}`;
+    navigator.clipboard?.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
   };
 
   const handleDelete = async () => {
@@ -83,13 +95,29 @@ export default function MatchCenterPage({
     <div className="space-y-4 pb-6">
       {/* Top Action Row */}
       <div className="flex items-center justify-between gap-2">
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10141D] border border-slate-800 text-xs font-semibold text-slate-300"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Matches
-        </button>
+        {lockSingleMatch ? (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
+            <Radio className="w-3.5 h-3.5 animate-pulse" /> Live View-Only Scoreboard
+          </span>
+        ) : (
+          <button
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10141D] border border-slate-800 text-xs font-semibold text-slate-300"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Matches
+          </button>
+        )}
         <div className="flex items-center gap-2">
+          {!viewerOnly && (
+            <button
+              onClick={copyViewerLink}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/12 border border-sky-400/40 text-xs font-semibold text-sky-300"
+              title="Copy view-only link for spectators"
+            >
+              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5" />}
+              {copiedLink ? 'Link Copied' : 'Viewer Link'}
+            </button>
+          )}
           <button
             onClick={shareScore}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10141D] border border-slate-800 text-xs font-semibold text-slate-300"
@@ -97,7 +125,7 @@ export default function MatchCenterPage({
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5 text-[#F5B82E]" />}
             {copied ? 'Copied' : 'Share'}
           </button>
-          {isScorer && (
+          {!viewerOnly && isScorer && (
             <button
               onClick={handleDelete}
               className="p-1.5 rounded-xl bg-[#10141D] border border-slate-800 text-red-400 hover:bg-red-500/10"
@@ -252,12 +280,12 @@ export default function MatchCenterPage({
       </div>
 
       {/* Sub Tabs */}
-      <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#10141D] border border-slate-800/80">
+      <div className={`grid ${viewerOnly ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5 p-1 rounded-2xl bg-[#10141D] border border-slate-800/80`}>
         {[
           { id: 'live', label: 'Live' },
           { id: 'scorecard', label: 'Scorecard' },
           { id: 'overs', label: 'Overs' },
-          { id: 'scorer', label: isScorer ? 'Scorer' : 'Score 🔒' },
+          ...(!viewerOnly ? [{ id: 'scorer', label: isScorer ? 'Scorer' : 'Score 🔒' }] : []),
         ].map((t) => (
           <button
             key={t.id}
@@ -285,12 +313,14 @@ export default function MatchCenterPage({
           {!activeInn ? (
             <div className="rounded-2xl bg-[#10141D] border border-slate-800 p-6 text-center space-y-2">
               <p className="text-sm text-slate-300 font-semibold">Match has not started yet</p>
-              <button
-                onClick={() => (isScorer ? setTab('scorer') : onRequireScorer?.())}
-                className="px-4 py-2 rounded-xl bg-[#F5B82E] text-[#140F00] text-xs font-black"
-              >
-                {isScorer ? 'Open Scorer to Toss & Start' : 'Unlock Scorer Mode'}
-              </button>
+              {!viewerOnly && (
+                <button
+                  onClick={() => (isScorer ? setTab('scorer') : onRequireScorer?.())}
+                  className="px-4 py-2 rounded-xl bg-[#F5B82E] text-[#140F00] text-xs font-black"
+                >
+                  {isScorer ? 'Open Scorer to Toss & Start' : 'Unlock Scorer Mode'}
+                </button>
+              )}
             </div>
           ) : (
             <>

@@ -3,7 +3,15 @@ import { Plus, Radio, Calendar, Trophy, Flame, Users, X } from 'lucide-react';
 import MatchCard from '../components/MatchCard';
 import { api } from '../lib/api';
 
-export default function MatchesPage({ matches, teams, analytics, isScorer, onSelectMatch, onRequireScorer }) {
+export default function MatchesPage({
+  matches,
+  teams,
+  analytics,
+  isScorer,
+  viewerOnly = false,
+  onSelectMatch,
+  onRequireScorer,
+}) {
   const [filter, setFilter] = useState('all');
   const [showCreate, setShowCreate] = useState(false);
 
@@ -26,6 +34,8 @@ export default function MatchesPage({ matches, teams, analytics, isScorer, onSel
   }, [matches, filter]);
 
   const liveCount = matches.filter((m) => m.status === 'live' || m.status === 'innings_break').length;
+  const upcomingCount = matches.filter((m) => m.status === 'upcoming').length;
+  const completedCount = matches.filter((m) => m.status === 'completed').length;
   const s = analytics?.summary || {};
 
   const openCreate = () => {
@@ -60,12 +70,21 @@ export default function MatchesPage({ matches, teams, analytics, isScorer, onSel
   return (
     <div className="space-y-4">
       {/* Tournament Mini Stats Strip */}
-      <div className="grid grid-cols-4 gap-2">
-        <MiniStat icon={Users} label="Teams" value={s.total_teams ?? teams.length} color="text-[#FFD66B]" />
-        <MiniStat icon={Radio} label="Live" value={liveCount} color="text-[#FF6B74]" />
-        <MiniStat icon={Flame} label="Runs" value={s.total_runs ?? 0} color="text-emerald-400" />
-        <MiniStat icon={Trophy} label="Wickets" value={s.total_wickets ?? 0} color="text-sky-400" />
-      </div>
+      {viewerOnly ? (
+        <div className="grid grid-cols-4 gap-2">
+          <MiniStat icon={Calendar} label="Matches" value={matches.length} color="text-[#FFD66B]" />
+          <MiniStat icon={Radio} label="Live" value={liveCount} color="text-[#FF6B74]" />
+          <MiniStat icon={Flame} label="Upcoming" value={upcomingCount} color="text-sky-400" />
+          <MiniStat icon={Trophy} label="Finished" value={completedCount} color="text-emerald-400" />
+        </div>
+      ) : (
+        <div className="grid grid-cols-4 gap-2">
+          <MiniStat icon={Users} label="Teams" value={s.total_teams ?? teams.length} color="text-[#FFD66B]" />
+          <MiniStat icon={Radio} label="Live" value={liveCount} color="text-[#FF6B74]" />
+          <MiniStat icon={Flame} label="Runs" value={s.total_runs ?? 0} color="text-emerald-400" />
+          <MiniStat icon={Trophy} label="Wickets" value={s.total_wickets ?? 0} color="text-sky-400" />
+        </div>
+      )}
 
       {/* Filter Bar & Create Match */}
       <div className="flex items-center justify-between gap-2">
@@ -89,12 +108,14 @@ export default function MatchesPage({ matches, teams, analytics, isScorer, onSel
             </button>
           ))}
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#F5B82E] to-[#FFD66B] text-[#140F00] text-xs font-black shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" /> Match
-        </button>
+        {!viewerOnly && (
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#F5B82E] to-[#FFD66B] text-[#140F00] text-xs font-black shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" /> Match
+          </button>
+        )}
       </div>
 
       {/* Match Cards */}

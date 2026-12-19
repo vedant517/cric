@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, Unlock, Server, Trash2, Database, CheckCircle2, Smartphone } from 'lucide-react';
-import { api, getServerUrl, setServerUrl, setSavedPin } from '../lib/api';
+import {
+  ShieldCheck,
+  Lock,
+  Unlock,
+  Server,
+  Trash2,
+  Database,
+  CheckCircle2,
+  Smartphone,
+  Link2,
+  Copy,
+  Check,
+  ExternalLink,
+} from 'lucide-react';
+import { api, getServerUrl, setServerUrl, setAuthToken, clearAuthToken, getPublicBaseUrl } from '../lib/api';
 import { reconnectSocket } from '../lib/socket';
 
 export default function AdminPage({ isScorer, onScorerChange, onRefresh, connected }) {
@@ -9,6 +22,9 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copiedViewer, setCopiedViewer] = useState(false);
+
+  const viewerUrl = `${getPublicBaseUrl()}/live`;
 
   const unlock = async (e) => {
     e.preventDefault();
@@ -16,11 +32,11 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
     setErr('');
     setMsg('');
     try {
-      await api.verifyPin(pinInput);
-      setSavedPin(pinInput);
+      const res = await api.verifyPin(pinInput);
+      if (res.token) setAuthToken(res.token);
       onScorerChange(true);
       setPinInput('');
-      setMsg('Scorer Mode unlocked! You can create matches, score ball-by-ball, undo & award MoM.');
+      setMsg('Scorer/Admin session unlocked (secure 24h Bearer token).');
     } catch (e2) {
       setErr(e2.message);
     } finally {
@@ -28,10 +44,17 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
     }
   };
 
-  const lock = () => {
-    setSavedPin('');
+  const lock = async () => {
+    await api.logout();
+    clearAuthToken();
     onScorerChange(false);
-    setMsg('Scorer Mode locked. Switched to Spectator View.');
+    setMsg('Logged out securely. Switched to Read-Only View.');
+  };
+
+  const copyViewerLink = () => {
+    navigator.clipboard?.writeText(viewerUrl);
+    setCopiedViewer(true);
+    setTimeout(() => setCopiedViewer(false), 2000);
   };
 
   const saveServer = (e) => {
@@ -80,12 +103,45 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
         <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs">{err}</div>
       )}
 
+      {/* Shareable Viewer-Only Link Card */}
+      <div className="rounded-2xl bg-gradient-to-br from-[#0F1B1D] to-[#10141D] border border-emerald-500/40 p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Link2 className="w-4 h-4 text-emerald-400" />
+          <h3 className="font-display text-base font-bold text-white">Public Viewer-Only Link (Scores Only)</h3>
+        </div>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          Share this link on WhatsApp with players & spectators. They can <strong>only view live/upcoming/completed matches, scoreboard & scorecard</strong> — zero Teams edit, zero Scorer, zero Admin, and zero captain phone numbers!
+        </p>
+        <div className="rounded-xl bg-[#090D12] border border-slate-700 px-3 py-2 text-xs text-emerald-300 font-mono break-all">
+          {viewerUrl}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={copyViewerLink}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 text-[#031F14] text-xs font-black"
+          >
+            {copiedViewer ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedViewer ? 'Copied!' : 'Copy Viewer Link'}
+          </button>
+          <a
+            href="/live"
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold"
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> Preview /live
+          </a>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          Tip: Open any match and tap <strong>Viewer Link</strong> to share a locked single-match link (<code className="text-slate-300">/live/&lt;matchId&gt;</code>).
+        </p>
+      </div>
+
       {/* Scorer Mode Card */}
       <div className="rounded-2xl bg-[#10141D] border gold-border p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-[#F5B82E]" />
-            <h3 className="font-display text-lg font-bold text-white">Scorer / Organizer Mode</h3>
+            <h3 className="font-display text-lg font-bold text-white">Scorer / Organizer Login</h3>
           </div>
           <span
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -94,26 +150,26 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
                 : 'bg-slate-800 text-slate-400 border border-slate-700'
             }`}
           >
-            {isScorer ? 'Unlocked' : 'Spectator'}
+            {isScorer ? 'Unlocked' : 'Locked'}
           </span>
         </div>
 
         {isScorer ? (
           <div className="space-y-3">
             <p className="text-xs text-slate-300">
-              Full access enabled: Create matches, toss & start live scoring, ball-by-ball updates, undo ball, edit/delete teams, and award Man of the Match.
+              Authenticated via signed Bearer token. Every write endpoint (teams, players, matches, balls, undo, MoM) is strictly protected on the backend server.
             </p>
             <button
               onClick={lock}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white"
             >
-              <Lock className="w-3.5 h-3.5" /> Lock Scorer Mode
+              <Lock className="w-3.5 h-3.5" /> Log Out & Lock
             </button>
           </div>
         ) : (
           <form onSubmit={unlock} className="space-y-2.5">
             <p className="text-xs text-slate-400">
-              Spectators can view all live scores, scorecards & player stats freely. Enter the Scorer PIN (default: <code className="text-[#FFD66B]">1234</code>) to score matches.
+              All team registration, match creation, and ball scoring endpoints require login (protected against brute-force attempts). Change <code className="text-[#FFD66B]">SCORER_PIN</code> in Render Environment variables before going live.
             </p>
             <div className="flex gap-2">
               <input
@@ -135,7 +191,7 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
         )}
       </div>
 
-      {/* Backend Server URL (crucial for Android APK) */}
+      {/* Backend Server URL */}
       <form onSubmit={saveServer} className="rounded-2xl bg-[#10141D] border border-slate-800 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -156,10 +212,7 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
             placeholder="https://cric-ibj5.onrender.com"
             className="flex-1 rounded-xl bg-[#151A25] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400"
           />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 text-xs font-black"
-          >
+          <button type="submit" className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 text-xs font-black">
             Save
           </button>
         </div>
@@ -197,7 +250,7 @@ export default function AdminPage({ isScorer, onScorerChange, onRefresh, connect
           <Smartphone className="w-4 h-4" /> Legend Turf Android APK
         </div>
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          All live ball updates broadcast instantaneously via WebSockets (Socket.IO) to every connected APK and browser. See <code className="text-slate-200">RELEASE_APK_GUIDE.md</code> for building, signing, and releasing the APK.
+          All live ball updates broadcast instantaneously via WebSockets (Socket.IO). Share the <code className="text-slate-200">/live</code> link with spectators so only authorized organizers score matches.
         </p>
       </div>
     </div>

@@ -1,5 +1,5 @@
 const SERVER_URL_KEY = 'legend_turf_server_url';
-const SCORER_PIN_KEY = 'legend_turf_scorer_pin';
+const AUTH_TOKEN_KEY = 'legend_turf_auth_token';
 export const DEFAULT_SERVER_URL = 'https://cric-ibj5.onrender.com';
 
 /**
@@ -22,21 +22,36 @@ export function setServerUrl(url) {
   else localStorage.setItem(SERVER_URL_KEY, cleaned);
 }
 
-export function getSavedPin() {
-  return localStorage.getItem(SCORER_PIN_KEY) || '';
+/**
+ * Base URL for shareable public viewer links.
+ * Uses current web origin when hosted online, otherwise defaults to the Render server URL.
+ */
+export function getPublicBaseUrl() {
+  if (typeof window !== 'undefined' && /^https?:\/\//.test(window.location.origin) && !window.location.origin.includes('localhost')) {
+    return window.location.origin;
+  }
+  return getServerUrl();
 }
 
-export function setSavedPin(pin) {
-  if (!pin) localStorage.removeItem(SCORER_PIN_KEY);
-  else localStorage.setItem(SCORER_PIN_KEY, String(pin));
+export function getAuthToken() {
+  return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+}
+
+export function setAuthToken(token) {
+  if (!token) localStorage.removeItem(AUTH_TOKEN_KEY);
+  else localStorage.setItem(AUTH_TOKEN_KEY, String(token));
+}
+
+export function clearAuthToken() {
+  localStorage.removeItem(AUTH_TOKEN_KEY);
 }
 
 export async function apiFetch(path, options = {}) {
   const base = getServerUrl();
-  const pin = getSavedPin();
+  const token = getAuthToken();
   const headers = {
     'Content-Type': 'application/json',
-    ...(pin ? { 'x-scorer-pin': pin } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
 
@@ -57,10 +72,17 @@ export async function apiFetch(path, options = {}) {
 export const api = {
   health: () => apiFetch('/api/health'),
   verifyPin: (pin) =>
-    apiFetch('/api/auth/verify-pin', {
+    apiFetch('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ pin }),
     }),
+  checkSession: () => apiFetch('/api/auth/session'),
+  logout: () =>
+    apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => ({ ok: true })),
+
+  // Public Read-Only Viewer Endpoints
+  getViewerMatches: () => apiFetch('/api/viewer/matches'),
+  getViewerMatch: (id) => apiFetch(`/api/viewer/matches/${id}`),
 
   // Teams & Players
   getTeams: () => apiFetch('/api/teams'),

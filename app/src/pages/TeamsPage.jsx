@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 const TEAM_COLORS = ['#F5B82E', '#E63946', '#10B981', '#3B82F6', '#A855F7', '#F97316', '#94A3B8', '#06B6D4'];
 const ROLES = ['All-Rounder', 'Batter', 'Bowler', 'Wicket-Keeper'];
 
-export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, onRefresh }) {
+export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, onRefresh, onRequireScorer }) {
   const [expanded, setExpanded] = useState(teams[0]?.id || null);
   const [showRegister, setShowRegister] = useState(false);
   const [addPlayerTeamId, setAddPlayerTeamId] = useState(null);
@@ -94,15 +94,17 @@ export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, 
           <h2 className="font-display text-xl font-bold text-white">Team Registration</h2>
           <p className="text-xs text-slate-400">{teams.length} registered teams • Tap any player for full records</p>
         </div>
-        <button
-          onClick={() => {
-            setError('');
-            setShowRegister(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-[#F5B82E] to-[#FFD66B] text-[#140F00] text-xs font-black shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" /> Register Team
-        </button>
+        {isScorer && (
+          <button
+            onClick={() => {
+              setError('');
+              setShowRegister(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-[#F5B82E] to-[#FFD66B] text-[#140F00] text-xs font-black shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" /> Register Team
+          </button>
+        )}
       </div>
 
       {teams.length === 0 ? (
@@ -151,15 +153,17 @@ export default function TeamsPage({ teams, analytics, isScorer, onSelectPlayer, 
                         Squad Roster ({team.players?.length || 0})
                       </span>
                       <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => {
-                            setError('');
-                            setAddPlayerTeamId(team.id);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F5B82E]/15 border border-[#F5B82E]/40 text-[#FFD66B] text-[11px] font-bold"
-                        >
-                          <UserPlus className="w-3 h-3" /> Add Player
-                        </button>
+                        {isScorer && (
+                          <button
+                            onClick={() => {
+                              setError('');
+                              setAddPlayerTeamId(team.id);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F5B82E]/15 border border-[#F5B82E]/40 text-[#FFD66B] text-[11px] font-bold"
+                          >
+                            <UserPlus className="w-3 h-3" /> Add Player
+                          </button>
+                        )}
                         {isScorer && (
                           <button
                             onClick={() => handleDeleteTeam(team.id, team.name)}

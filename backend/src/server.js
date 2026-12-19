@@ -23,14 +23,95 @@ import { seedSampleDataIfEmpty } from './seed.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4000);
 const SCORER_PIN = String(process.env.SCORER_PIN || '1234');
+const TOKEN_SECRET =
+  process.env.TOKEN_SECRET ||
+  crypto.createHash('sha256').update(`legend-turf-secret:${SCORER_PIN}`).digest('hex');
+const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SEED_SAMPLE = String(process.env.SEED_SAMPLE_DATA ?? 'true').toLowerCase() !== 'false';
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
 const uid = () => crypto.randomUUID();
+
+// In-memory brute-force protection for PIN login
+const loginAttempts = new Map(); // ip -> { count, resetAt }
+const MAX_LOGIN_ATTEMPTS = 6;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const revokedTokens = new Set();
+
+function issueToken() {
+  const exp = Date.now() + TOKEN_TTL_MS;
+  const nonce = crypto.randomBytes(12).toString('hex');
+  const payload = `${exp}.${nonce}`;
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (!token || typeof token !== 'string' || revokedTokens.has(token)) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [expStr, nonce, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(`${expStr}.${nonce}`).digest('hex');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function extractBearerToken(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return '';
+}
+
+function safePinEqual(inputPin) {
+  const a = Buffer.from(String(inputPin ?? ''));
+  const b = Buffer.from(SCORER_PIN);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function isScorerRequest(req) {
+  const token = extractBearerToken(req);
+  if (token && verifyToken(token)) return true;
+  const pin = req.headers['x-scorer-pin'];
+  if (pin && safePinEqual(pin)) return true;
+  return false;
+}
+
+function sanitizeTeamForViewer(team) {
+  if (!team) return null;
+  const { contact, ...safe } = team;
+  return safe;
+}
+
+function sanitizeMatchForViewer(match) {
+  if (!match) return null;
+  return {
+    ...match,
+    team_a: sanitizeTeamForViewer(match.team_a),
+    team_b: sanitizeTeamForViewer(match.team_b),
+    toss_winner: sanitizeTeamForViewer(match.toss_winner),
+    winner_team: sanitizeTeamForViewer(match.winner_team),
+    innings: (match.innings || []).map((inn) => ({
+      ...inn,
+      batting_team: sanitizeTeamForViewer(inn.batting_team),
+      bowling_team: sanitizeTeamForViewer(inn.bowling_team),
+    })),
+  };
+}
 
 const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 
 const app = express();
+app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(
   cors({
     origin: CORS_ORIGIN === '*' ? true : CORS_ORIGIN.split(',').map((s) => s.trim()),
@@ -71,13 +152,14 @@ async function broadcastMatchUpdate(matchId, eventPayload = null) {
     computeTournamentAnalytics(),
   ]);
   if (match) {
-    io.emit('match:update', match);
-    io.to(`match:${matchId}`).emit('match:detail', match);
+    const safeMatch = sanitizeMatchForViewer(match);
+    io.emit('match:update', safeMatch);
+    io.to(`match:${matchId}`).emit('match:detail', safeMatch);
   }
   if (eventPayload) {
     io.emit('ball:new', eventPayload);
   }
-  io.emit('matches:list', list);
+  io.emit('matches:list', list.map(sanitizeMatchForViewer));
   io.emit('analytics:update', analytics);
 }
 
@@ -87,9 +169,9 @@ async function broadcastAll() {
     computeTournamentAnalytics(),
     getTeamsWithPlayers(),
   ]);
-  io.emit('matches:list', list);
+  io.emit('matches:list', list.map(sanitizeMatchForViewer));
   io.emit('analytics:update', analytics);
-  io.emit('teams:update', teams);
+  io.emit('teams:update', teams.map(sanitizeTeamForViewer));
 }
 
 async function getTeamsWithPlayers() {
@@ -111,11 +193,10 @@ async function getTeamsWithPlayers() {
 }
 
 function requireScorer(req, res, next) {
-  const pin = req.headers['x-scorer-pin'] || req.body?.pin;
-  if (!SCORER_PIN || String(pin || '') === SCORER_PIN) {
+  if (isScorerRequest(req)) {
     return next();
   }
-  return res.status(401).json({ error: 'Invalid scorer PIN. Unlock Scorer Mode to perform this action.' });
+  return res.status(401).json({ error: 'Unauthorized. Scorer/Admin login is required for this action.' });
 }
 
 // --- HEALTH & AUTH ---
@@ -131,20 +212,69 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.post('/api/auth/verify-pin', (req, res) => {
+function handlePinAuth(req, res) {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (entry && now < entry.resetAt && entry.count >= MAX_LOGIN_ATTEMPTS) {
+    const waitSec = Math.ceil((entry.resetAt - now) / 1000);
+    return res.status(429).json({
+      ok: false,
+      error: `Too many wrong PIN attempts. Try again in ${waitSec}s.`,
+    });
+  }
+
   const pin = String(req.body?.pin ?? '');
-  if (pin === SCORER_PIN) {
+  if (safePinEqual(pin)) {
+    loginAttempts.delete(ip);
+    const token = issueToken();
+    return res.json({ ok: true, role: 'scorer', token });
+  }
+
+  const nextCount = entry && now < entry.resetAt ? entry.count + 1 : 1;
+  loginAttempts.set(ip, {
+    count: nextCount,
+    resetAt: entry && now < entry.resetAt ? entry.resetAt : now + LOGIN_WINDOW_MS,
+  });
+  return res.status(401).json({ ok: false, error: 'Incorrect Scorer PIN' });
+}
+
+app.post('/api/auth/verify-pin', handlePinAuth);
+app.post('/api/auth/login', handlePinAuth);
+
+app.get('/api/auth/session', (req, res) => {
+  if (isScorerRequest(req)) {
     return res.json({ ok: true, role: 'scorer' });
   }
-  return res.status(401).json({ ok: false, error: 'Incorrect Scorer PIN' });
+  return res.status(401).json({ ok: false, role: 'viewer' });
 });
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = extractBearerToken(req);
+  if (token) revokedTokens.add(token);
+  res.json({ ok: true });
+});
+
+// --- PUBLIC READ-ONLY VIEWER API (Strips captain contact info) ---
+app.get('/api/viewer/matches', asyncHandler(async (req, res) => {
+  const list = await getAllMatchesSummary();
+  res.json(list.map(sanitizeMatchForViewer));
+}));
+
+app.get('/api/viewer/matches/:id', asyncHandler(async (req, res) => {
+  const match = await getFullMatch(req.params.id);
+  if (!match) return res.status(404).json({ error: 'Match not found' });
+  res.json(sanitizeMatchForViewer(match));
+}));
 
 // --- TEAMS ---
 app.get('/api/teams', asyncHandler(async (req, res) => {
-  res.json(await getTeamsWithPlayers());
+  const list = await getTeamsWithPlayers();
+  if (isScorerRequest(req)) return res.json(list);
+  res.json(list.map(sanitizeTeamForViewer));
 }));
 
-app.post('/api/teams', asyncHandler(async (req, res) => {
+app.post('/api/teams', requireScorer, asyncHandler(async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Team name is required' });
@@ -256,7 +386,7 @@ app.delete('/api/teams/:id', requireScorer, asyncHandler(async (req, res) => {
 }));
 
 // --- PLAYERS ---
-app.post('/api/teams/:id/players', asyncHandler(async (req, res) => {
+app.post('/api/teams/:id/players', requireScorer, asyncHandler(async (req, res) => {
   const col = collections();
   const team = await col.teams.findOne({ _id: req.params.id });
   if (!team) return res.status(404).json({ error: 'Team not found' });
@@ -370,13 +500,16 @@ app.get('/api/players/:id/stats', asyncHandler(async (req, res) => {
 
 // --- MATCHES ---
 app.get('/api/matches', asyncHandler(async (req, res) => {
-  res.json(await getAllMatchesSummary());
+  const list = await getAllMatchesSummary();
+  if (isScorerRequest(req)) return res.json(list);
+  res.json(list.map(sanitizeMatchForViewer));
 }));
 
 app.get('/api/matches/:id', asyncHandler(async (req, res) => {
   const match = await getFullMatch(req.params.id);
   if (!match) return res.status(404).json({ error: 'Match not found' });
-  res.json(match);
+  if (isScorerRequest(req)) return res.json(match);
+  res.json(sanitizeMatchForViewer(match));
 }));
 
 app.post('/api/matches', requireScorer, asyncHandler(async (req, res) => {
@@ -924,8 +1057,12 @@ app.use((err, req, res, _next) => {
 });
 
 async function start() {
-  await connectDb();
   const info = getActiveDbInfo();
+  console.log(`Connecting to MongoDB: ${info.uri} (db: ${info.dbName})...`);
+  if (!process.env.MONGODB_URI) {
+    console.warn('⚠️  MONGODB_URI environment variable is not set! Falling back to localhost:27017 (will fail on Render/cloud).');
+  }
+  await connectDb();
   if (SEED_SAMPLE) {
     const seeded = await seedSampleDataIfEmpty();
     if (seeded) console.log(`Seeded Legend Turf Tournament sample data into MongoDB (${info.dbName}).`);
